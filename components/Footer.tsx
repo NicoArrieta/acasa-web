@@ -96,7 +96,7 @@ export default function Footer() {
               <div>
                 <p className="font-medium text-white flex items-center">
                   <MapPin className="w-[3.5vw] sm:w-[1.5vw] lg:w-[0.9vw] mr-[1vw] sm:mr-[0.3vw] text-[#f6ad55]" />
-                  <span>Sucursal Ciudad · Compra fácil y estándar</span>
+                  <span>Sucursal Ciudad · Línea estándar y práctica</span>
                 </p>
                 <p className="text-gray-400 pl-[4.5vw] sm:pl-[1.8vw] lg:pl-[1.2vw]">
                   Av. Bartolomé Mitre 1398, Ciudad de Mendoza
@@ -108,7 +108,7 @@ export default function Footer() {
               <div className="pt-[0.5vh]">
                 <p className="font-medium text-white flex items-center">
                   <MapPin className="w-[3.5vw] sm:w-[1.5vw] lg:w-[0.9vw] mr-[1vw] sm:mr-[0.3vw] text-[#a7f3d0]" />
-                  <span>Sucursal Luján · Compra personalizada y de diseño</span>
+                  <span>Sucursal Luján · Línea personalizada y diseño</span>
                 </p>
                 <p className="text-gray-400 pl-[4.5vw] sm:pl-[1.8vw] lg:pl-[1.2vw]">
                   Circuito Alma Gardenia, Luján de Cuyo
@@ -128,12 +128,12 @@ export default function Footer() {
             <ul className="space-y-[1vh] text-[3vw] sm:text-[1.3vw] lg:text-[0.75vw]">
               <li>
                 <Link href="/compra-facil" className="text-[#f6ad55] hover:text-white transition-colors font-medium">
-                  ⚡ Línea Compra fácil y estándar (48 hs)
+                  ⚡ Línea estándar y práctica (48 hs)
                 </Link>
               </li>
               <li>
                 <Link href="/interiorismo" className="text-[#a7f3d0] hover:text-white transition-colors font-medium">
-                  ✨ Compra personalizada y de diseño
+                  ✨ Línea personalizada y diseño
                 </Link>
               </li>
               <li>

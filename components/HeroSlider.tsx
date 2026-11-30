@@ -193,7 +193,7 @@ export default function HeroSlider({ variant }: HeroSliderProps) {
               <div className="w-full flex flex-col md:flex-row items-center justify-between gap-[4vh] md:gap-[3vw] text-white">
                 <div className="space-y-[2vh] text-center md:text-left max-w-[85vw] md:max-w-[55vw]">
                   <span className="inline-block text-[2.8vw] sm:text-[1.3vw] lg:text-[0.75vw] uppercase tracking-[0.25em] font-bold text-[#f6ad55] border-b border-[#c25e1a] pb-[0.4vh] anim-hero-down">
-                    COMPRA FÁCIL Y ESTÁNDAR · LÍNEA PRÁCTICA
+                    LÍNEA ESTÁNDAR Y PRÁCTICA
                   </span>
                   <h1 className="font-heading text-[8vw] sm:text-[5.5vw] lg:text-[4.2vw] font-bold tracking-tight uppercase leading-[1.1] text-white anim-hero-left anim-delay-75">
                     Más para tu casa. <br />
@@ -421,7 +421,7 @@ export default function HeroSlider({ variant }: HeroSliderProps) {
             {currentIndex === 0 && (
               <div className="w-full max-w-[85vw] md:max-w-[58vw] space-y-[2vh] text-center md:text-left text-white">
                 <span className="inline-block text-[2.8vw] sm:text-[1.3vw] lg:text-[0.75vw] uppercase tracking-[0.25em] font-semibold text-[#a7f3d0] border-b border-[#a7f3d0]/30 pb-[0.4vh] anim-hero-down">
-                  COMPRA PERSONALIZADA Y DE DISEÑO
+                  LÍNEA PERSONALIZADA Y DISEÑO
                 </span>
                 <h1 className="font-heading text-[8vw] sm:text-[5.5vw] lg:text-[4.2vw] font-bold tracking-tight uppercase leading-[1.1] text-white anim-hero-left anim-delay-75">
                   Muebles con carácter. <br />

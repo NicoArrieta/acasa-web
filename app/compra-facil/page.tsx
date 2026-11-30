@@ -20,7 +20,7 @@ export default function CompraFacilPage() {
           fallback={
             <div className="text-center py-[8vh] bg-white rounded-[1vw] border border-gray-200 p-[4vw]">
               <p className="text-gray-500 text-[3.6vw] sm:text-[1.6vw] lg:text-[1vw]">
-                Cargando catálogo de Compra fácil y estándar...
+                Cargando catálogo de Línea estándar y práctica...
               </p>
             </div>
           }
@@ -32,7 +32,7 @@ export default function CompraFacilPage() {
               <div className="flex flex-col md:flex-row md:items-end justify-between border-b border-gray-200 pb-[3vh] gap-[2vh]">
                 <div className="space-y-[0.8vh]">
                   <span className="text-[3vw] sm:text-[1.3vw] lg:text-[0.72vw] uppercase tracking-[0.25em] text-[#c25e1a] font-semibold block">
-                    TU SELECCIÓN DE COMPRA FÁCIL Y ESTÁNDAR
+                    TU SELECCIÓN DE LÍNEA ESTÁNDAR Y PRÁCTICA
                   </span>
                   <h2 className="font-heading text-[6vw] sm:text-[3.5vw] lg:text-[2.2vw] font-bold tracking-wider uppercase text-gray-900">
                     MUEBLES PRÁCTICOS{" "}

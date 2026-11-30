@@ -445,8 +445,8 @@ export default function Navbar() {
               <div className="flex items-center space-x-[1vw]">
                 <span className="font-semibold text-gray-800 dark:text-gray-200">
                   {isCompraFacil
-                    ? "LÍNEA PRÁCTICA · COMPRA FÁCIL Y ESTÁNDAR"
-                    : "LÍNEA PREMIUM · COMPRA PERSONALIZADA Y DE DISEÑO"}
+                    ? "LÍNEA ESTÁNDAR Y PRÁCTICA"
+                    : "LÍNEA PERSONALIZADA Y DISEÑO"}
                 </span>
                 <span className="opacity-60">
                   {isCompraFacil

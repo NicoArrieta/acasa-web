@@ -1538,7 +1538,7 @@ export default function AdminDashboardPage() {
                         <div className="flex justify-between items-center text-xs">
                           <span className="font-semibold text-gray-800 flex items-center space-x-2">
                             <span className="w-2.5 h-2.5 rounded-full bg-[#c25e1a]" />
-                            <span>Línea Práctica (Compra fácil y estándar)</span>
+                            <span>Línea Práctica (Línea estándar y práctica)</span>
                           </span>
                           <span className="font-mono font-bold text-gray-900">
                             {analytics?.whatsappPracticaClicks || 0} ({waPracticaPct}%)
@@ -1889,7 +1889,7 @@ export default function AdminDashboardPage() {
                                 )}
                               </div>
                               <p className="text-[11px] text-gray-600 font-medium mt-1">
-                                Compra fácil y estándar
+                                Línea estándar y práctica
                               </p>
                               <p className="text-[10px] text-gray-400 mt-0.5">
                                 Melamina, modelos definidos, entrega rápida · Sucursal Mitre
@@ -1916,7 +1916,7 @@ export default function AdminDashboardPage() {
                                 )}
                               </div>
                               <p className="text-[11px] text-gray-600 font-medium mt-1">
-                                Compra personalizada y de diseño
+                                Línea personalizada y diseño
                               </p>
                               <p className="text-[10px] text-gray-400 mt-0.5">
                                 Maderas nobles, tapizados, lustre · Sucursal Alma Gardenia

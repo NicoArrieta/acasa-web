@@ -38,7 +38,7 @@ export default function SplitHero() {
         <div className="absolute inset-0 w-full h-full z-0 overflow-hidden pointer-events-none">
           <img
             src="/split-practica.webp"
-            alt="Línea Práctica - Compra fácil y estándar"
+            alt="Línea Estándar y Práctica"
             className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-1000 ease-out brightness-95"
             onError={(e) => {
               e.currentTarget.src =
@@ -68,7 +68,7 @@ export default function SplitHero() {
               QUIERO ALGO PRÁCTICO Y ACCESIBLE
             </span>
             <h2 className="font-heading text-[6vw] sm:text-[4.5vw] lg:text-[3vw] font-bold uppercase tracking-wider text-white leading-tight">
-              COMPRA FÁCIL Y ESTÁNDAR
+              LÍNEA ESTÁNDAR Y PRÁCTICA
             </h2>
             <p className="text-[3vw] sm:text-[1.8vw] lg:text-[1.05vw] font-light text-gray-200 line-clamp-2 md:line-clamp-none">
               Melamina y muebles prácticos. Precios accesibles, modelos definidos y mayor disponibilidad.
@@ -112,7 +112,7 @@ export default function SplitHero() {
               href="/compra-facil"
               className="w-full inline-flex items-center justify-center space-x-[1.5vw] sm:space-x-[0.8vw] bg-white text-black hover:bg-[#c25e1a] hover:text-white hover:border-[#c25e1a] border border-white text-[3vw] sm:text-[1.4vw] lg:text-[0.85vw] uppercase font-bold tracking-widest py-[1.2vh] sm:py-[1.5vh] px-[4vw] sm:px-[2vw] rounded-[1vw] sm:rounded-[0.4vw] lg:rounded-[0.25vw] transition-all duration-300 shadow-xl group/btn text-center"
             >
-              <span>ENTRAR A COMPRA FÁCIL Y ESTÁNDAR</span>
+              <span>ENTRAR A LÍNEA ESTÁNDAR Y PRÁCTICA</span>
               <ArrowRight className="w-[3.5vw] sm:w-[1.6vw] lg:w-[1vw] h-[3.5vw] sm:h-[1.6vw] lg:h-[1vw] group-hover/btn:translate-x-[0.3vw] transition-transform flex-shrink-0" />
             </Link>
           </div>
@@ -133,7 +133,7 @@ export default function SplitHero() {
         <div className="absolute inset-0 w-full h-full z-0 overflow-hidden pointer-events-none">
           <img
             src="/split-premium.webp"
-            alt="Línea Premium - Compra personalizada y de diseño"
+            alt="Línea Personalizada y Diseño"
             className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-1000 ease-out brightness-95"
             onError={(e) => {
               e.currentTarget.src =
@@ -163,7 +163,7 @@ export default function SplitHero() {
               QUIERO DISEÑO Y ALGO MÁS PERSONAL
             </span>
             <h2 className="font-heading text-[6vw] sm:text-[4.5vw] lg:text-[3vw] font-bold uppercase tracking-wider text-white leading-tight">
-              COMPRA PERSONALIZADA Y DE DISEÑO
+              LÍNEA PERSONALIZADA Y DISEÑO
             </h2>
             <p className="text-[3vw] sm:text-[1.8vw] lg:text-[1.05vw] font-light text-gray-200 line-clamp-2 md:line-clamp-none">
               Muebles, decoración y opciones de terminación para crear tu ambiente.
@@ -207,7 +207,7 @@ export default function SplitHero() {
               href="/interiorismo"
               className="w-full inline-flex items-center justify-center space-x-[1.5vw] sm:space-x-[0.8vw] bg-white text-black hover:bg-black hover:text-white border border-white text-[3vw] sm:text-[1.4vw] lg:text-[0.85vw] uppercase font-bold tracking-widest py-[1.2vh] sm:py-[1.5vh] px-[4vw] sm:px-[2vw] rounded-[1vw] sm:rounded-[0.4vw] lg:rounded-[0.25vw] transition-all duration-300 shadow-xl group/btn text-center"
             >
-              <span>ENTRAR A COMPRA PERSONALIZADA Y DE DISEÑO</span>
+              <span>ENTRAR A LÍNEA PERSONALIZADA Y DISEÑO</span>
               <ArrowRight className="w-[3.5vw] sm:w-[1.6vw] lg:w-[1vw] h-[3.5vw] sm:h-[1.6vw] lg:h-[1vw] group-hover/btn:translate-x-[0.3vw] transition-transform flex-shrink-0" />
             </Link>
           </div>
