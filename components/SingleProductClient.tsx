@@ -51,6 +51,14 @@ export default function SingleProductClient({ slug: propSlug }: { slug?: string 
       setProduct(found);
       if (!selectedImage) setSelectedImage(found.images[0] || "");
 
+      // Sincronizar automáticamente la línea comercial del producto con la barra de navegación
+      if (found.linea) {
+        try {
+          localStorage.setItem("acasa_line", found.linea);
+          window.dispatchEvent(new CustomEvent("acasa_line_changed", { detail: found.linea }));
+        } catch (_) {}
+      }
+
       const initialVars: Record<string, string> = {};
       if (found.attributes && found.attributes.length > 0) {
         found.attributes.forEach((a) => {
@@ -84,6 +92,15 @@ export default function SingleProductClient({ slug: propSlug }: { slug?: string 
       setAllProducts(all);
     });
   }, [slug]);
+
+  useEffect(() => {
+    if (product?.linea) {
+      try {
+        localStorage.setItem("acasa_line", product.linea);
+        window.dispatchEvent(new CustomEvent("acasa_line_changed", { detail: product.linea }));
+      } catch (_) {}
+    }
+  }, [product?.linea]);
 
   if (!product) {
     return (

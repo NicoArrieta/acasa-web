@@ -1789,7 +1789,7 @@ export default function AdminDashboardPage() {
                                   .replace(/[^a-z0-9]+/g, "-")
                                   .replace(/(^-|-$)/g, "")
                               : "")
-                          }`}
+                          }${editingProduct.linea ? `?linea=${editingProduct.linea}` : ""}`}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="col-span-1 justify-center px-3.5 py-2.5 border border-gray-300 bg-white hover:bg-gray-50 text-gray-700 rounded-xl text-xs font-bold transition-all shadow-xs flex items-center space-x-1.5 cursor-pointer group text-center"
@@ -2752,7 +2752,7 @@ export default function AdminDashboardPage() {
                               <td className="p-4 text-right">
                                 <div className="flex items-center justify-end space-x-1.5">
                                   <a
-                                    href={`/producto/${p.slug}`}
+                                    href={`/producto/${p.slug}${p.linea ? `?linea=${p.linea}` : ""}`}
                                     target="_blank"
                                     rel="noopener noreferrer"
                                     className="p-2 text-gray-500 hover:text-[#FC7D00] hover:bg-orange-50 rounded-lg transition-colors inline-flex items-center justify-center cursor-pointer"
@@ -2893,7 +2893,7 @@ export default function AdminDashboardPage() {
                                 <span>Editar</span>
                               </button>
                               <a
-                                href={`/producto/${p.slug}`}
+                                href={`/producto/${p.slug}${p.linea ? `?linea=${p.linea}` : ""}`}
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 className="py-2.5 px-2 rounded-xl bg-gray-50 text-gray-600 hover:bg-gray-100 font-medium text-xs flex items-center justify-center gap-1 transition-colors"

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useCart } from "@/context/CartContext";
 import { CATEGORIES } from "@/lib/data";
+import { getStoredProducts, fetchProductBySlug } from "@/lib/store";
 import {
   ShoppingBag,
   Search,
@@ -27,6 +28,21 @@ export default function Navbar() {
 
   const [activeLine, setActiveLine] = useState<"practica" | "premium">("premium");
 
+  // Escuchar eventos globales de cambio de línea (por ejemplo cuando carga un producto)
+  useEffect(() => {
+    const handleLineChange = (e: any) => {
+      const newLine = e.detail;
+      if (newLine === "practica" || newLine === "premium") {
+        setActiveLine(newLine);
+        try {
+          localStorage.setItem("acasa_line", newLine);
+        } catch (_) {}
+      }
+    };
+    window.addEventListener("acasa_line_changed", handleLineChange);
+    return () => window.removeEventListener("acasa_line_changed", handleLineChange);
+  }, []);
+
   useEffect(() => {
     if (isCompraFacilRoute) {
       setActiveLine("practica");
@@ -45,19 +61,46 @@ export default function Navbar() {
         try {
           localStorage.setItem("acasa_line", "practica");
         } catch (_) {}
+        return;
       } else if (qLinea === "premium") {
         setActiveLine("premium");
         try {
           localStorage.setItem("acasa_line", "premium");
         } catch (_) {}
-      } else {
-        try {
-          const stored = localStorage.getItem("acasa_line");
-          if (stored === "practica" || stored === "premium") {
-            setActiveLine(stored as "practica" | "premium");
-          }
-        } catch (_) {}
+        return;
       }
+
+      // Si estamos en la ficha de un producto (/producto/[slug]), detectar la línea del producto
+      if (pathname.startsWith("/producto/")) {
+        const slug = pathname.replace(/^\/producto\//, "").split("/")[0].split("?")[0];
+        if (slug) {
+          const prods = getStoredProducts();
+          const found = prods.find((p) => p.slug === slug);
+          if (found?.linea) {
+            setActiveLine(found.linea);
+            try {
+              localStorage.setItem("acasa_line", found.linea);
+            } catch (_) {}
+            return;
+          }
+          fetchProductBySlug(slug).then((live) => {
+            if (live?.linea) {
+              setActiveLine(live.linea);
+              try {
+                localStorage.setItem("acasa_line", live.linea);
+              } catch (_) {}
+            }
+          });
+          return;
+        }
+      }
+
+      try {
+        const stored = localStorage.getItem("acasa_line");
+        if (stored === "practica" || stored === "premium") {
+          setActiveLine(stored as "practica" | "premium");
+        }
+      } catch (_) {}
     }
   }, [pathname, searchParams, isCompraFacilRoute, isInteriorismoRoute]);
 
@@ -161,14 +204,14 @@ export default function Navbar() {
                 <div className="flex items-center space-x-[0.8vw] sm:space-x-[0.5vw]">
                   <div className="h-[2.2vh] w-[1px] bg-gray-300" />
                   <span className="text-[2.2vw] sm:text-[0.9vw] lg:text-[0.68vw] font-bold uppercase tracking-[0.22em] text-[#c25e1a]">
-                    LÍNEA PRÁCTICA · COMPRA FÁCIL
+                    LÍNEA ESTÁNDAR Y PRÁCTICA
                   </span>
                 </div>
               ) : (
                 <div className="flex items-center space-x-[0.8vw] sm:space-x-[0.5vw]">
                   <div className="h-[2.2vh] w-[1px] bg-white/20" />
                   <span className="text-[2.2vw] sm:text-[0.9vw] lg:text-[0.68vw] font-semibold uppercase tracking-[0.22em] text-[#f39200]">
-                    LÍNEA PERSONALIZADA · DISEÑO
+                    LÍNEA PERSONALIZADA Y DISEÑO
                   </span>
                 </div>
               )}
@@ -500,11 +543,11 @@ export default function Navbar() {
               </span>
               {isCompraFacil ? (
                 <span className="text-[#c25e1a] text-[2.6vw] font-bold uppercase tracking-wider">
-                  LÍNEA PRÁCTICA · COMPRA FÁCIL
+                  LÍNEA ESTÁNDAR Y PRÁCTICA
                 </span>
               ) : (
                 <span className="text-[#f39200] text-[2.6vw] font-bold uppercase tracking-wider">
-                  LÍNEA PERSONALIZADA · DISEÑO
+                  LÍNEA PERSONALIZADA Y DISEÑO
                 </span>
               )}
             </div>

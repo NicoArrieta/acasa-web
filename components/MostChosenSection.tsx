@@ -76,7 +76,7 @@ export default function MostChosenSection({
             <div key={item.slug} className="flex flex-col text-left">
               {/* Crisp Pure White Square Container */}
               <Link
-                href={`/producto/${item.slug}`}
+                href={`/producto/${item.slug}?linea=${isEconomica ? "practica" : "premium"}`}
                 className="block bg-white aspect-square w-full p-[6vw] sm:p-[4vw] lg:p-[2vw] flex items-center justify-center overflow-hidden rounded-[2vw] sm:rounded-[1.2vw] lg:rounded-none group hover:opacity-95 transition-opacity shadow-sm"
               >
                 <img
@@ -94,7 +94,7 @@ export default function MostChosenSection({
               {/* Outline Button: Ver detalle */}
               <div className="mt-[1vh] sm:mt-[1.2vh]">
                 <Link
-                  href={`/producto/${item.slug}`}
+                  href={`/producto/${item.slug}?linea=${isEconomica ? "practica" : "premium"}`}
                   className={`inline-block text-[3.2vw] sm:text-[1.4vw] lg:text-[0.85vw] font-medium px-[4.5vw] sm:px-[2.5vw] lg:px-[1.8vw] py-[1vh] sm:py-[0.8vh] rounded-[1vw] sm:rounded-[0.5vw] lg:rounded-[0.4vw] transition-all ${
                     isEconomica
                       ? "border border-[#c25e1a] bg-[#251813] text-[#f6ad55] hover:bg-[#c25e1a] hover:text-white"

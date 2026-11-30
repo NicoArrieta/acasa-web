@@ -53,7 +53,7 @@ export default function ProductCard({ product }: ProductCardProps) {
     <div className="group relative flex flex-col bg-white overflow-hidden rounded-[2vw] sm:rounded-[1.2vw] lg:rounded-[0.8vw] border border-gray-100 shadow-[0_2px_10px_rgba(0,0,0,0.03)] hover:shadow-[0_12px_30px_rgba(0,0,0,0.08)] hover:-translate-y-[0.4vh] transition-all duration-300 w-full">
       {/* 1. Image container - Flush to the top and side borders */}
       <Link
-        href={`/producto/${product.slug}`}
+        href={`/producto/${product.slug}${product.linea ? `?linea=${product.linea}` : ""}`}
         className="block relative aspect-square w-full overflow-hidden bg-gray-50 cursor-pointer"
       >
         <img
@@ -89,7 +89,7 @@ export default function ProductCard({ product }: ProductCardProps) {
       <div className="p-[3.5vw] sm:p-[2vw] lg:p-[1.2vw] flex-1 flex flex-col justify-between">
         {/* Product Title (Centered, uppercase, bold) */}
         <div className="min-h-[4vh] sm:min-h-[4.5vh] flex items-center justify-center text-center px-[0.5vw]">
-          <Link href={`/producto/${product.slug}`}>
+          <Link href={`/producto/${product.slug}${product.linea ? `?linea=${product.linea}` : ""}`}>
             <h3 className="font-heading font-bold text-[3.4vw] sm:text-[1.8vw] lg:text-[1.15vw] uppercase tracking-wider text-black group-hover:text-[#c25e1a] transition-colors leading-snug line-clamp-2">
               {product.title}
             </h3>
@@ -138,7 +138,7 @@ export default function ProductCard({ product }: ProductCardProps) {
         <div className="mt-[2vh] sm:mt-[2.5vh] pt-[1.5vh] sm:pt-[1.8vh] border-t border-gray-100 flex flex-col sm:flex-row items-center justify-between gap-[1vh] sm:gap-[0.5vw]">
           {/* "Más info" Underlined link */}
           <Link
-            href={`/producto/${product.slug}`}
+            href={`/producto/${product.slug}${product.linea ? `?linea=${product.linea}` : ""}`}
             className="text-[2.9vw] sm:text-[1.3vw] lg:text-[0.85vw] font-medium text-black underline underline-offset-4 hover:text-[#c25e1a] transition-colors text-center sm:text-left"
           >
             Más info
