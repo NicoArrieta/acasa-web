@@ -17,15 +17,19 @@ export default function ProductCard({ product }: ProductCardProps) {
   const [activeImgIndex, setActiveImgIndex] = useState(0);
 
   // Pricing calculations
-  const regularPrice = product.regularPrice;
+  const hasDiscount = Boolean(product.salePrice && product.salePrice < product.regularPrice);
+  const currentPrice = hasDiscount ? product.salePrice! : product.regularPrice;
+  const oldPrice = hasDiscount ? product.regularPrice : null;
+  const discountPercent = hasDiscount
+    ? Math.round(((product.regularPrice - product.salePrice!) / product.regularPrice) * 100)
+    : null;
+
   const installmentCount = 6;
-  const installmentAmount = Math.round(regularPrice / installmentCount);
+  const installmentAmount = Math.round(currentPrice / installmentCount);
 
   // 25% discount for bank transfer / cash
   const transferDiscountPercent = 25;
-  const transferPrice = product.salePrice
-    ? product.salePrice
-    : Math.round(regularPrice * (1 - transferDiscountPercent / 100));
+  const transferPrice = Math.round(currentPrice * (1 - transferDiscountPercent / 100));
 
   const handleQuickAdd = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -58,8 +62,15 @@ export default function ProductCard({ product }: ProductCardProps) {
           className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700 ease-out"
         />
 
+        {/* Badge if on sale */}
+        {hasDiscount && (
+          <span className="absolute top-[2vw] sm:top-[1vw] lg:top-[0.8vw] left-[2vw] sm:left-[1vw] lg:left-[0.8vw] bg-[#c53030] text-white text-[2.4vw] sm:text-[1.1vw] lg:text-[0.62vw] font-bold uppercase tracking-wider px-[2.4vw] sm:px-[1.2vw] lg:px-[0.7vw] py-[0.4vh] sm:py-[0.3vh] rounded-full shadow-md z-10">
+            {product.descuentoLeyenda?.trim() || "Oferta"}
+          </span>
+        )}
+
         {/* Badge if new */}
-        {product.isNewArrival && (
+        {product.isNewArrival && !hasDiscount && (
           <span className="absolute top-[2vw] sm:top-[1vw] lg:top-[0.8vw] left-[2vw] sm:left-[1vw] lg:left-[0.8vw] bg-black text-white text-[2.6vw] sm:text-[1.2vw] lg:text-[0.65vw] font-bold uppercase tracking-wider px-[2vw] sm:px-[1.2vw] lg:px-[0.7vw] py-[0.4vh] sm:py-[0.3vh] rounded-full shadow-md z-10">
             Nuevo
           </span>
@@ -87,22 +98,37 @@ export default function ProductCard({ product }: ProductCardProps) {
 
         {/* Pricing Breakdown */}
         <div className="mt-[1.2vh] sm:mt-[1.5vh] space-y-[0.3vh] sm:space-y-[0.4vh] text-center flex-1 flex flex-col justify-center">
-          {/* Regular Price */}
-          <p className="text-[3.2vw] sm:text-[1.6vw] lg:text-[1.05vw] font-light text-black tracking-tight">
-            {formatCurrency(regularPrice)}
-          </p>
+          {/* Main Price Row */}
+          {hasDiscount ? (
+            <div className="flex items-center justify-center flex-wrap gap-x-[1.6vw] sm:gap-x-[0.5vw] gap-y-[0.3vh]">
+              <span className="text-[3.6vw] sm:text-[1.9vw] lg:text-[1.15vw] font-bold text-black tracking-tight leading-none">
+                {formatCurrency(currentPrice)}
+              </span>
+              <span className="text-[2.8vw] sm:text-[1.3vw] lg:text-[0.85vw] text-gray-400 line-through font-normal leading-none">
+                {formatCurrency(oldPrice!)}
+              </span>
+              <span className="inline-flex items-center px-[1.8vw] sm:px-[0.6vw] py-[0.25vh] rounded-[0.6vw] sm:rounded-[0.25vw] md:rounded-[3px] bg-[#c53030] text-white text-[2.2vw] sm:text-[0.95vw] lg:text-[0.65vw] font-bold tracking-tight shadow-xs leading-none">
+                {product.descuentoLeyenda?.trim() ? `${product.descuentoLeyenda.trim()} · ` : ""}
+                {discountPercent}% off
+              </span>
+            </div>
+          ) : (
+            <p className="text-[3.4vw] sm:text-[1.8vw] lg:text-[1.1vw] font-bold text-black tracking-tight">
+              {formatCurrency(currentPrice)}
+            </p>
+          )}
 
           {/* Installment breakdown */}
-          <p className="text-[2.8vw] sm:text-[1.3vw] lg:text-[0.9vw] font-light text-gray-800 tracking-tight">
+          <p className="text-[2.8vw] sm:text-[1.3vw] lg:text-[0.85vw] font-light text-gray-700 tracking-tight">
             {installmentCount} cuotas sin interés de {formatCurrency(installmentAmount)}
           </p>
 
           {/* Transfer Price in warm terracotta/copper */}
-          <div className="pt-[0.6vh] sm:pt-[0.8vh]">
-            <p className="text-[3.8vw] sm:text-[2vw] lg:text-[1.25vw] font-bold text-[#c25e1a] tracking-tight">
+          <div className="pt-[0.4vh] sm:pt-[0.6vh]">
+            <p className="text-[3.6vw] sm:text-[1.8vw] lg:text-[1.15vw] font-bold text-[#c25e1a] tracking-tight">
               {formatCurrency(transferPrice)}
             </p>
-            <p className="text-[2.7vw] sm:text-[1.3vw] lg:text-[0.85vw] font-medium text-[#c25e1a] leading-tight mt-[0.2vh]">
+            <p className="text-[2.6vw] sm:text-[1.2vw] lg:text-[0.78vw] font-medium text-[#c25e1a] leading-tight mt-[0.2vh]">
               {transferDiscountPercent}% con transferencia bancaria
             </p>
           </div>

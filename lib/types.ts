@@ -61,6 +61,7 @@ export interface Product {
   description: string;
   regularPrice: number;
   salePrice?: number;
+  descuentoLeyenda?: string;
   featured?: boolean;
   isNewArrival?: boolean;
   entrega48hs?: boolean;

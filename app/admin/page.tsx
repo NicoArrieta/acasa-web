@@ -328,6 +328,7 @@ export default function AdminDashboardPage() {
           ...(currentList[existingIdx] as Product),
           ...(editingProduct as Product),
           entrega48hs: Boolean(editingProduct.entrega48hs),
+          descuentoLeyenda: editingProduct.descuentoLeyenda?.trim() || undefined,
           productType: editingProduct.productType || "simple",
           attributes: editingProduct.attributes || [],
           productVariations: editingProduct.productVariations || [],
@@ -351,6 +352,7 @@ export default function AdminDashboardPage() {
           description: editingProduct.description || "",
           regularPrice: Number(editingProduct.regularPrice || effectivePrice),
           salePrice: editingProduct.salePrice ? Number(editingProduct.salePrice) : editingProduct.productVariations?.[0]?.salePrice,
+          descuentoLeyenda: editingProduct.descuentoLeyenda?.trim() || undefined,
           category: finalCats[0],
           categories: finalCats,
           subcategory: finalSubcats[0] || "",
@@ -2186,9 +2188,16 @@ export default function AdminDashboardPage() {
                         </div>
 
                         <div>
-                          <label className="block font-semibold text-gray-700 mb-1.5 uppercase tracking-wider text-[11px]">
-                            Precio de Oferta ($ ARS)
-                          </label>
+                          <div className="flex items-center justify-between mb-1.5">
+                            <label className="block font-semibold text-gray-700 uppercase tracking-wider text-[11px]">
+                              Precio de Oferta ($ ARS)
+                            </label>
+                            {editingProduct.regularPrice && editingProduct.salePrice && editingProduct.salePrice < editingProduct.regularPrice ? (
+                              <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-[#c53030] text-white text-[10px] font-bold shadow-xs">
+                                -{Math.round(((editingProduct.regularPrice - editingProduct.salePrice) / editingProduct.regularPrice) * 100)}% OFF
+                              </span>
+                            ) : null}
+                          </div>
                           <input
                             type="number"
                             value={editingProduct.salePrice || ""}
@@ -2196,6 +2205,50 @@ export default function AdminDashboardPage() {
                             placeholder="245000"
                             className="w-full p-3.5 border border-gray-200 rounded-xl outline-none font-mono text-sm font-bold text-emerald-700 bg-gray-50/50 focus:bg-white"
                           />
+                          {editingProduct.regularPrice && editingProduct.salePrice && editingProduct.salePrice < editingProduct.regularPrice ? (
+                            <div className="mt-1.5 p-2.5 rounded-lg bg-emerald-50 border border-emerald-200/80 text-[11px] text-emerald-800 space-y-0.5">
+                              <div className="flex items-center justify-between font-bold">
+                                <span>✓ Descuento calculado automáticamente:</span>
+                                <span className="text-[#c53030] font-black text-xs">
+                                  {Math.round(((editingProduct.regularPrice - editingProduct.salePrice) / editingProduct.regularPrice) * 100)}% OFF
+                                </span>
+                              </div>
+                              <p className="text-gray-600 text-[10px]">
+                                El cliente ahorra {formatCurrency(editingProduct.regularPrice - editingProduct.salePrice)} respecto al precio regular ({formatCurrency(editingProduct.regularPrice)}).
+                              </p>
+                            </div>
+                          ) : editingProduct.salePrice && editingProduct.regularPrice && editingProduct.salePrice >= editingProduct.regularPrice ? (
+                            <p className="text-[11px] text-amber-700 mt-1 font-medium">
+                              ⚠️ El precio de oferta debe ser menor al precio regular ({formatCurrency(editingProduct.regularPrice)}) para considerarse descuento.
+                            </p>
+                          ) : null}
+                        </div>
+
+                        {/* Leyenda de Descuento / Oferta */}
+                        <div>
+                          <label className="block font-semibold text-gray-700 mb-1.5 uppercase tracking-wider text-[11px]">
+                            Leyenda del Descuento / Campaña (Opcional)
+                          </label>
+                          <input
+                            type="text"
+                            value={editingProduct.descuentoLeyenda || ""}
+                            onChange={(e) => setEditingProduct({ ...editingProduct, descuentoLeyenda: e.target.value })}
+                            placeholder="Ej: Black Friday, Hot Sale, Cyber Monday, Oferta Especial"
+                            className="w-full p-3.5 border border-gray-200 rounded-xl outline-none text-xs text-gray-800 bg-gray-50/50 focus:bg-white placeholder:text-gray-400 font-medium"
+                          />
+                          <div className="mt-2 flex items-center justify-between flex-wrap gap-2 text-[10px] text-gray-500">
+                            <span>Previsualización en tarjeta y ficha:</span>
+                            {editingProduct.regularPrice && editingProduct.salePrice && editingProduct.salePrice < editingProduct.regularPrice ? (
+                              <span className="inline-flex items-center px-2.5 py-0.5 rounded-[4px] bg-[#c53030] text-white font-bold tracking-tight shadow-xs text-[10px]">
+                                {editingProduct.descuentoLeyenda?.trim() ? `${editingProduct.descuentoLeyenda.trim()} · ` : ""}
+                                {Math.round(((editingProduct.regularPrice - editingProduct.salePrice) / editingProduct.regularPrice) * 100)}% off
+                              </span>
+                            ) : (
+                              <span className="italic text-gray-400">
+                                (Ingresá un precio de oferta menor para ver la pastilla)
+                              </span>
+                            )}
+                          </div>
                         </div>
 
                         <div className="grid grid-cols-2 gap-3 pt-1">
@@ -2682,10 +2735,16 @@ export default function AdminDashboardPage() {
                                   <span className="font-bold text-gray-900 font-mono">
                                     {formatCurrency(p.salePrice ?? p.regularPrice)}
                                   </span>
-                                  {p.salePrice && (
-                                    <span className="text-[10px] text-gray-400 line-through font-mono">
-                                      {formatCurrency(p.regularPrice)}
-                                    </span>
+                                  {p.salePrice && p.salePrice < p.regularPrice && (
+                                    <div className="flex items-center gap-1.5 mt-0.5">
+                                      <span className="text-[10px] text-gray-400 line-through font-mono">
+                                        {formatCurrency(p.regularPrice)}
+                                      </span>
+                                      <span className="px-1.5 py-0.5 rounded-[3px] bg-[#c53030] text-white text-[9px] font-bold">
+                                        {p.descuentoLeyenda ? `${p.descuentoLeyenda} · ` : ""}
+                                        {Math.round(((p.regularPrice - p.salePrice) / p.regularPrice) * 100)}% off
+                                      </span>
+                                    </div>
                                   )}
                                 </div>
                               </td>
@@ -2810,10 +2869,16 @@ export default function AdminDashboardPage() {
                                 <span className="font-bold text-gray-900 font-mono text-sm">
                                   {formatCurrency(p.salePrice ?? p.regularPrice)}
                                 </span>
-                                {p.salePrice && (
-                                  <span className="block text-[10px] text-gray-400 line-through font-mono">
-                                    {formatCurrency(p.regularPrice)}
-                                  </span>
+                                {p.salePrice && p.salePrice < p.regularPrice && (
+                                  <div className="flex items-center justify-end gap-1 mt-0.5">
+                                    <span className="text-[10px] text-gray-400 line-through font-mono">
+                                      {formatCurrency(p.regularPrice)}
+                                    </span>
+                                    <span className="px-1.5 py-0.2 rounded-[3px] bg-[#c53030] text-white text-[8px] font-bold">
+                                      {p.descuentoLeyenda ? `${p.descuentoLeyenda} · ` : ""}
+                                      {Math.round(((p.regularPrice - p.salePrice) / p.regularPrice) * 100)}% off
+                                    </span>
+                                  </div>
                                 )}
                               </div>
                             </div>

@@ -134,6 +134,11 @@ export default function SingleProductClient({ slug: propSlug }: { slug?: string 
     ? (matchedVariation.salePrice ? matchedVariation.regularPrice : undefined)
     : (product.salePrice ? product.regularPrice + variationAdjustment : undefined);
 
+  const discountPercent =
+    strikePrice && strikePrice > finalUnitPrice
+      ? Math.round(((strikePrice - finalUnitPrice) / strikePrice) * 100)
+      : null;
+
   const transferPrice = Math.round(finalUnitPrice * 0.8); // 20% OFF transferencia
   const activeSku = matchedVariation?.sku || product.sku;
   const isOutOfStock = matchedVariation
@@ -202,9 +207,9 @@ export default function SingleProductClient({ slug: propSlug }: { slug?: string 
             />
 
             {/* Badges */}
-            {product.salePrice && (
-              <span className="absolute top-[3vw] sm:top-[1.2vw] left-[3vw] sm:left-[1.2vw] bg-[#c25e1a] text-white text-[2.6vw] sm:text-[1vw] lg:text-[0.72vw] font-bold uppercase tracking-wider px-[3vw] sm:px-[1.2vw] py-[0.5vh] rounded-full shadow-md z-10">
-                Oferta
+            {product.salePrice && product.salePrice < product.regularPrice && (
+              <span className="absolute top-[3vw] sm:top-[1.2vw] left-[3vw] sm:left-[1.2vw] bg-[#c53030] text-white text-[2.6vw] sm:text-[1vw] lg:text-[0.72vw] font-bold uppercase tracking-wider px-[3vw] sm:px-[1.2vw] py-[0.5vh] rounded-full shadow-md z-10">
+                {product.descuentoLeyenda?.trim() || "Oferta"}
               </span>
             )}
 
@@ -282,14 +287,20 @@ export default function SingleProductClient({ slug: propSlug }: { slug?: string 
         <div className="lg:col-span-5 space-y-[2.5vh]">
           {/* Bloque de Precios y Beneficios */}
           <div className="space-y-[1vh] pb-[1vh] border-b border-gray-100">
-            <div className="flex items-baseline space-x-[2vw] sm:space-x-[0.8vw]">
-              <span className="text-[7.5vw] sm:text-[3.8vw] lg:text-[2.2vw] font-bold text-gray-900 tracking-tight">
+            <div className="flex flex-wrap items-center gap-x-[2vw] sm:gap-x-[1vw] gap-y-[0.6vh]">
+              <span className="text-[7.5vw] sm:text-[3.8vw] lg:text-[2.2vw] font-bold text-gray-900 tracking-tight leading-none">
                 {formatCurrency(finalUnitPrice)}
               </span>
-              {strikePrice && (
-                <span className="text-[4.5vw] sm:text-[2vw] lg:text-[1.2vw] text-gray-400 line-through">
-                  {formatCurrency(strikePrice)}
-                </span>
+              {strikePrice && strikePrice > finalUnitPrice && (
+                <>
+                  <span className="text-[4.5vw] sm:text-[2vw] lg:text-[1.2vw] text-gray-400 line-through font-normal leading-none">
+                    {formatCurrency(strikePrice)}
+                  </span>
+                  <span className="inline-flex items-center px-[2.2vw] sm:px-[0.8vw] py-[0.5vh] sm:py-[0.3vh] rounded-[0.8vw] sm:rounded-[0.35vw] md:rounded-[4px] bg-[#c53030] text-white text-[2.8vw] sm:text-[1.1vw] lg:text-[0.82vw] font-bold tracking-tight shadow-xs leading-none">
+                    {product.descuentoLeyenda?.trim() ? `${product.descuentoLeyenda.trim()} · ` : ""}
+                    {discountPercent}% off
+                  </span>
+                </>
               )}
             </div>
 

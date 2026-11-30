@@ -45,6 +45,7 @@ export function mapSupabaseRowToProduct(row: any): Product {
     featured: Boolean(row.featured),
     isNewArrival: Boolean(row.is_new_arrival),
     entrega48hs: Boolean(row.entrega48hs),
+    descuentoLeyenda: (row.dimensions && (row.dimensions as any).descuentoLeyenda) || (row as any).descuento_leyenda || undefined,
     productType: row.product_type || "simple",
     images: Array.isArray(row.images) ? row.images : [],
     variations: Array.isArray(row.variations) ? row.variations : [],
@@ -82,7 +83,10 @@ export function mapProductToSupabaseRow(p: Product): any {
     variations: p.variations || [],
     attributes: p.attributes || [],
     product_variations: p.productVariations || [],
-    dimensions: p.dimensions || {},
+    dimensions: {
+      ...(p.dimensions || {}),
+      descuentoLeyenda: p.descuentoLeyenda || undefined,
+    },
     updated_at: new Date().toISOString(),
   };
 }
