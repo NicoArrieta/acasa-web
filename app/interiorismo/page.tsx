@@ -1,93 +1,74 @@
 "use client";
 
-import React, { useState, useEffect, useMemo } from "react";
+import React, { Suspense } from "react";
 import Link from "next/link";
-import { getStoredProducts, fetchProducts } from "@/lib/store";
-import { Product } from "@/lib/types";
-import ProductCard from "@/components/ProductCard";
-import CategoriesCarousel from "@/components/CategoriesCarousel";
-import MostChosenSection from "@/components/MostChosenSection";
 import HeroSlider from "@/components/HeroSlider";
-import { ArrowRight, ChevronRight, Sparkles } from "lucide-react";
+import ProductsCatalog from "@/components/ProductsCatalog";
+import { ArrowRight, ChevronRight } from "lucide-react";
 
 export default function InteriorismoPage() {
-  const [products, setProducts] = useState<Product[]>([]);
-
-  useEffect(() => {
-    setProducts(getStoredProducts());
-    fetchProducts().then((live) => {
-      if (live && live.length > 0) setProducts(live);
-    });
-
-    const handleUpdate = () => {
-      setProducts(getStoredProducts());
-    };
-    window.addEventListener("products_updated", handleUpdate);
-    return () => window.removeEventListener("products_updated", handleUpdate);
-  }, []);
-
-  // Products for Interiorismo & Diseño (Línea Premium & Autor) - hasta 16 productos reales con precio
-  const interiorismoProducts = useMemo(() => {
-    return products
-      .filter((p) => p.linea === "premium" && p.regularPrice > 0 && p.title.toLowerCase().trim() !== "producto")
-      .slice(0, 16);
-  }, [products]);
-
   return (
-    <div className="space-y-[6vh] sm:space-y-[8vh] w-full pb-0 mb-0 bg-white text-gray-900">
+    <div className="space-y-[4vh] sm:space-y-[6vh] w-full pb-0 mb-0 bg-[#fdfbf9] text-gray-900">
       {/* 1. Hero Slider dinámico de 3 diapositivas */}
       <HeroSlider variant="premium" />
 
-      {/* 2. ÁREAS PARA TU HOGAR - Carousel exactamente igual */}
-      <CategoriesCarousel theme="original" />
-
-      {/* 3. LO MÁS ELEGIDO - Exacto al diseño original */}
-      <MostChosenSection theme="original" />
-
-      {/* 4. TU SELECCIÓN DE INTERIORISMO - Exacto a la maqueta */}
-      <section className="w-[90%] mx-auto pt-[2vh]">
-        <div className="flex flex-col sm:flex-row items-start sm:items-end justify-between gap-[2vh] mb-[4vh] border-b border-gray-100 pb-[2vh]">
-          <div className="space-y-[0.8vh]">
-            <span className="text-[3vw] sm:text-[1.3vw] lg:text-[0.72vw] uppercase tracking-[0.25em] text-gray-400 font-semibold block">
-              TU SELECCIÓN PERSONALIZADA Y DE DISEÑO
-            </span>
-            <h2 className="font-heading text-[6vw] sm:text-[3.5vw] lg:text-[2.2vw] font-bold tracking-wider uppercase text-gray-900">
-              PIEZAS QUE HACEN <span className="italic font-serif font-normal">LA DIFERENCIA</span>
-            </h2>
-            <p className="text-[3.2vw] sm:text-[1.5vw] lg:text-[0.9vw] text-gray-500 font-light max-w-[65ch] leading-relaxed">
-              Todo el catálogo de muebles y decoración de ACASA Tienda, organizado para elegir mejor. Encontrá tu modelo, revisá sus opciones y sumalo al carrito. El asesoramiento es opcional.
-            </p>
-          </div>
-          <a
-            href="https://wa.me/5492616843330?text=Hola!%20Quiero%20asesoramiento%20para%20compra%20personalizada%20y%20de%20diseño"
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex items-center text-[3.2vw] sm:text-[1.4vw] lg:text-[0.85vw] font-semibold text-black hover:text-[#2f3e2f] uppercase tracking-wider transition-colors pb-[0.5vh] border-b-2 border-black"
-          >
-            <span>Quiero asesoramiento</span>
-            <ArrowRight className="w-[3.6vw] sm:w-[1.6vw] lg:w-[0.9vw] h-[3.6vw] sm:h-[1.6vw] lg:h-[0.9vw] ml-[0.5vw]" />
-          </a>
-        </div>
-
-        {/* 2-column grid on mobile, 4 columns on desktop */}
-        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-[2.5vw] sm:gap-x-[2vw] lg:gap-x-[1.5vw] gap-y-[3vh] sm:gap-y-[4vh]">
-          {interiorismoProducts.map((product) => (
-            <ProductCard key={product.id} product={product} />
-          ))}
-        </div>
-
-        <div className="mt-[5vh] sm:mt-[6vh] text-center">
-          <Link
-            href="/productos?linea=premium"
-            className="w-full sm:w-auto inline-flex items-center justify-center bg-black text-white text-[3.6vw] sm:text-[1.5vw] lg:text-[0.8vw] uppercase font-bold tracking-widest px-[8vw] sm:px-[4vw] lg:px-[3vw] py-[1.8vh] rounded-[1vw] sm:rounded-[0.4vw] lg:rounded-[0.2vw] hover:bg-gray-800 transition-all duration-300 shadow-md hover:shadow-lg"
-          >
-            <span>Ver Todos los Productos</span>
-            <ArrowRight className="w-[4vw] sm:w-[1.8vw] lg:w-[1vw] h-[4vw] sm:h-[1.8vw] lg:h-[1vw] ml-[1vw] sm:ml-[0.5vw]" />
-          </Link>
-        </div>
+      {/* =========================================================================
+          2. SECCIÓN DE PRODUCTOS CON FILTROS, CATEGORÍAS Y NAVEGACIÓN
+      ========================================================================= */}
+      <section id="catalogo-productos" className="w-[90%] mx-auto pt-[2vh]">
+        <Suspense
+          fallback={
+            <div className="text-center py-[8vh] bg-white rounded-[1vw] border border-gray-200 p-[4vw]">
+              <p className="text-gray-500 text-[3.6vw] sm:text-[1.6vw] lg:text-[1vw]">
+                Cargando catálogo de Compra personalizada y de diseño...
+              </p>
+            </div>
+          }
+        >
+          <ProductsCatalog
+            initialLinea="premium"
+            containerClassName="w-full"
+            customHeader={
+              <div className="flex flex-col md:flex-row md:items-end justify-between border-b border-gray-200 pb-[3vh] gap-[2vh]">
+                <div className="space-y-[0.8vh]">
+                  <span className="text-[3vw] sm:text-[1.3vw] lg:text-[0.72vw] uppercase tracking-[0.25em] text-[#2d4332] font-semibold block">
+                    TU SELECCIÓN PERSONALIZADA Y DE DISEÑO
+                  </span>
+                  <h2 className="font-heading text-[6vw] sm:text-[3.5vw] lg:text-[2.2vw] font-bold tracking-wider uppercase text-gray-900">
+                    PIEZAS QUE HACEN{" "}
+                    <span className="italic font-serif font-normal">
+                      LA DIFERENCIA
+                    </span>
+                  </h2>
+                  <p className="text-[3.2vw] sm:text-[1.5vw] lg:text-[0.9vw] text-gray-500 font-light max-w-[65ch] leading-relaxed">
+                    Todo el catálogo de muebles y decoración de ACASA Tienda, organizado para elegir mejor. Encontrá tu modelo, revisá sus opciones y sumalo al carrito. El asesoramiento es opcional.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-[1.5vw] sm:gap-[1vw]">
+                  <a
+                    href="https://wa.me/5492616843330?text=Hola!%20Quiero%20asesoramiento%20para%20compra%20personalizada%20y%20de%20diseño"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center text-[3.2vw] sm:text-[1.4vw] lg:text-[0.85vw] font-semibold text-black hover:text-[#2d4332] uppercase tracking-wider transition-colors pb-[0.5vh] border-b-2 border-black flex-shrink-0"
+                  >
+                    <span>Quiero asesoramiento</span>
+                    <ArrowRight className="w-[3.6vw] sm:w-[1.6vw] lg:w-[0.9vw] h-[3.6vw] sm:h-[1.6vw] lg:h-[0.9vw] ml-[0.5vw]" />
+                  </a>
+                  <Link
+                    href="/productos?linea=premium"
+                    className="inline-flex items-center text-[3.2vw] sm:text-[1.4vw] lg:text-[0.85vw] font-semibold text-gray-600 hover:text-black uppercase tracking-wider transition-colors pb-[0.5vh] border-b-2 border-transparent hover:border-black flex-shrink-0"
+                  >
+                    <span>Ver Catálogo Completo</span>
+                    <ArrowRight className="w-[3.6vw] sm:w-[1.6vw] lg:w-[0.9vw] h-[3.6vw] sm:h-[1.6vw] lg:h-[0.9vw] ml-[0.5vw]" />
+                  </Link>
+                </div>
+              </div>
+            }
+          />
+        </Suspense>
       </section>
 
-      {/* 5. Banner de Filosofía Acasa */}
+      {/* 3. Banner de Filosofía Acasa */}
       <section className="relative py-[8vh] sm:py-[10vh] bg-[#141414] text-white overflow-hidden w-full !mb-0 border-b-0">
         <div
           className="absolute inset-0 bg-cover bg-fixed bg-center opacity-30"
