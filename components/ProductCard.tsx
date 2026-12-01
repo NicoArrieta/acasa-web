@@ -1,9 +1,16 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import Link from "next/link";
-import { Product } from "@/lib/types";
-import { formatCurrency, getProductHref } from "@/lib/store";
+import { Product, StoreSettings } from "@/lib/types";
+import {
+  formatCurrency,
+  getProductHref,
+  getStoredSettings,
+  fetchStoreSettings,
+  getFeaturedInstallmentForProduct,
+  calculateInstallment,
+} from "@/lib/store";
 import { useCart } from "@/context/CartContext";
 import { Check, ChevronLeft, ChevronRight, Zap } from "lucide-react";
 
@@ -15,6 +22,15 @@ export default function ProductCard({ product }: ProductCardProps) {
   const { addToCart } = useCart();
   const [justAdded, setJustAdded] = useState(false);
   const [activeImgIndex, setActiveImgIndex] = useState(0);
+  const [storeSettings, setStoreSettings] = useState<StoreSettings>(() => getStoredSettings());
+
+  useEffect(() => {
+    setStoreSettings(getStoredSettings());
+    fetchStoreSettings().then((s) => setStoreSettings(s));
+    const handleSettingsUpdate = () => setStoreSettings(getStoredSettings());
+    window.addEventListener("settings_updated", handleSettingsUpdate);
+    return () => window.removeEventListener("settings_updated", handleSettingsUpdate);
+  }, []);
 
   // Pricing calculations
   const hasDiscount = Boolean(product.salePrice && product.salePrice < product.regularPrice);
@@ -24,8 +40,10 @@ export default function ProductCard({ product }: ProductCardProps) {
     ? Math.round(((product.regularPrice - product.salePrice!) / product.regularPrice) * 100)
     : null;
 
-  const installmentCount = 6;
-  const installmentAmount = Math.round(currentPrice / installmentCount);
+  const featuredInstallment = getFeaturedInstallmentForProduct(product, storeSettings);
+  const installmentCalc = featuredInstallment
+    ? calculateInstallment(currentPrice, featuredInstallment)
+    : null;
 
   // 25% discount for bank transfer / cash
   const transferDiscountPercent = 25;
@@ -119,9 +137,11 @@ export default function ProductCard({ product }: ProductCardProps) {
           )}
 
           {/* Installment breakdown */}
-          <p className="text-[2.8vw] sm:text-[1.3vw] lg:text-[0.85vw] font-light text-gray-700 tracking-tight">
-            {installmentCount} cuotas sin interés de {formatCurrency(installmentAmount)}
-          </p>
+          {installmentCalc && (
+            <p className="text-[2.8vw] sm:text-[1.3vw] lg:text-[0.85vw] font-light text-gray-700 tracking-tight">
+              {installmentCalc.formattedText}
+            </p>
+          )}
 
           {/* Transfer Price in warm terracotta/copper */}
           <div className="pt-[0.4vh] sm:pt-[0.6vh]">

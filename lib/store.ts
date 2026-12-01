@@ -1,4 +1,13 @@
-import { Product, Order, Category, DonWebFtpSettings, MediaItem, GlobalAttribute } from "./types";
+import {
+  Product,
+  Order,
+  Category,
+  DonWebFtpSettings,
+  MediaItem,
+  GlobalAttribute,
+  InstallmentPlan,
+  StoreSettings,
+} from "./types";
 import { INITIAL_PRODUCTS, INITIAL_ORDERS, CATEGORIES, INITIAL_ATTRIBUTES } from "./data";
 import { supabase } from "./supabase";
 
@@ -9,6 +18,42 @@ const STORAGE_KEYS = {
   ATTRIBUTES: "acasa_attributes_v1",
   DONWEB: "acasa_donweb_config_v1",
   MEDIA: "acasa_media_library_v1",
+  SETTINGS: "acasa_settings_v1",
+};
+
+export const DEFAULT_STORE_SETTINGS: StoreSettings = {
+  installments: [
+    {
+      id: "inst_3",
+      count: 3,
+      hasInterest: false,
+      interestPercent: 0,
+      isFixed: false,
+      isActive: true,
+      isFeaturedCatalog: false,
+      label: "3 cuotas sin interés",
+    },
+    {
+      id: "inst_6",
+      count: 6,
+      hasInterest: false,
+      interestPercent: 0,
+      isFixed: false,
+      isActive: true,
+      isFeaturedCatalog: true,
+      label: "6 cuotas sin interés",
+    },
+    {
+      id: "inst_12",
+      count: 12,
+      hasInterest: true,
+      interestPercent: 25,
+      isFixed: true,
+      isActive: true,
+      isFeaturedCatalog: false,
+      label: "12 cuotas fijas con interés",
+    },
+  ],
 };
 
 export const DEFAULT_DONWEB_SETTINGS: DonWebFtpSettings = {
@@ -119,6 +164,11 @@ export function mapSupabaseRowToProduct(row: any): Product {
       (row.dimensions && (row.dimensions as any).descuentoLeyenda) ||
       (row as any).descuento_leyenda ||
       undefined,
+    customInstallmentsEnabled: Boolean(row.dimensions && (row.dimensions as any).customInstallmentsEnabled),
+    customInstallments:
+      row.dimensions && Array.isArray((row.dimensions as any).customInstallments)
+        ? ((row.dimensions as any).customInstallments as InstallmentPlan[])
+        : undefined,
     productType: row.product_type || "simple",
     images: Array.isArray(row.images) ? row.images : [],
     variations: Array.isArray(row.variations) ? row.variations : [],
@@ -160,6 +210,8 @@ export function mapProductToSupabaseRow(p: Product): any {
     dimensions: {
       ...(p.dimensions || {}),
       descuentoLeyenda: p.descuentoLeyenda || undefined,
+      customInstallmentsEnabled: Boolean(p.customInstallmentsEnabled),
+      customInstallments: p.customInstallmentsEnabled ? p.customInstallments || [] : undefined,
     },
     updated_at: new Date().toISOString(),
   };
@@ -684,4 +736,145 @@ export function getStoredAttributes(): GlobalAttribute[] {
 
 export function saveStoredAttributes(attributes: GlobalAttribute[]): void {
   void saveAttributesToSupabase(attributes);
+}
+
+// =========================================================================
+// CONFIGURACIONES GENERALES Y CUOTAS (Supabase Storage `system/settings.json`)
+// =========================================================================
+let memorySettingsCache: StoreSettings | null = null;
+let isFetchingSettings = false;
+
+export async function fetchStoreSettings(): Promise<StoreSettings> {
+  try {
+    const remote = await readSystemJson<StoreSettings>("settings.json");
+    if (remote && Array.isArray(remote.installments)) {
+      memorySettingsCache = remote;
+      if (typeof window !== "undefined") {
+        try {
+          localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(remote));
+        } catch {}
+        window.dispatchEvent(new Event("settings_updated"));
+      }
+      return remote;
+    }
+  } catch (err) {
+    console.error("Failed to fetch store settings from Supabase:", err);
+  }
+
+  if (memorySettingsCache) return memorySettingsCache;
+  if (typeof window !== "undefined") {
+    try {
+      const item = localStorage.getItem(STORAGE_KEYS.SETTINGS);
+      if (item) return JSON.parse(item) as StoreSettings;
+    } catch {}
+  }
+  return DEFAULT_STORE_SETTINGS;
+}
+
+export function getStoredSettings(): StoreSettings {
+  if (memorySettingsCache) return memorySettingsCache;
+  if (typeof window === "undefined") return DEFAULT_STORE_SETTINGS;
+
+  if (!isFetchingSettings) {
+    isFetchingSettings = true;
+    fetchStoreSettings().finally(() => {
+      isFetchingSettings = false;
+    });
+  }
+
+  try {
+    const item = localStorage.getItem(STORAGE_KEYS.SETTINGS);
+    return item ? (JSON.parse(item) as StoreSettings) : DEFAULT_STORE_SETTINGS;
+  } catch {
+    return DEFAULT_STORE_SETTINGS;
+  }
+}
+
+export async function saveStoreSettingsToSupabase(
+  settings: StoreSettings,
+  applyScope: "non_custom" | "all" = "non_custom"
+): Promise<{ success: boolean; clearedCustomCount: number }> {
+  const payload: StoreSettings = {
+    ...settings,
+    updatedAt: new Date().toISOString(),
+  };
+
+  memorySettingsCache = payload;
+  if (typeof window !== "undefined") {
+    try {
+      localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(payload));
+      window.dispatchEvent(new Event("settings_updated"));
+    } catch (err) {
+      console.error("Error saving settings locally:", err);
+    }
+  }
+
+  const ok = await writeSystemJson("settings.json", payload);
+  let clearedCustomCount = 0;
+
+  // Si se elige aplicar globalmente a TODOS los productos, limpiar cuotas personalizadas individuales
+  if (applyScope === "all") {
+    try {
+      const allProducts = await fetchProducts();
+      const customProducts = allProducts.filter((p) => p.customInstallmentsEnabled);
+      for (const prod of customProducts) {
+        const cleaned: Product = {
+          ...prod,
+          customInstallmentsEnabled: false,
+          customInstallments: undefined,
+        };
+        const res = await saveProductToSupabase(cleaned);
+        if (res.success) {
+          clearedCustomCount++;
+        }
+      }
+    } catch (err) {
+      console.error("Error resetting custom product installments:", err);
+    }
+  }
+
+  return { success: ok, clearedCustomCount };
+}
+
+/**
+ * Obtiene las cuotas activas aplicables a un producto específico.
+ */
+export function getEffectiveInstallmentsForProduct(
+  product: Product,
+  globalSettings: StoreSettings
+): InstallmentPlan[] {
+  const sourcePlans =
+    product.customInstallmentsEnabled && Array.isArray(product.customInstallments)
+      ? product.customInstallments
+      : globalSettings.installments || [];
+
+  return sourcePlans.filter((plan) => plan.isActive && plan.count > 0);
+}
+
+/**
+ * Obtiene la cuota destacada marcada para mostrarse en el catálogo y en el resumen de ficha.
+ */
+export function getFeaturedInstallmentForProduct(
+  product: Product,
+  globalSettings: StoreSettings
+): InstallmentPlan | null {
+  const activePlans = getEffectiveInstallmentsForProduct(product, globalSettings);
+  if (activePlans.length === 0) return null;
+  return activePlans.find((p) => p.isFeaturedCatalog) || activePlans[0];
+}
+
+/**
+ * Calcula el monto por cuota, el total y el texto formateado de una opción de financiación.
+ */
+export function calculateInstallment(
+  basePrice: number,
+  plan: InstallmentPlan
+): { perInstallment: number; totalAmount: number; formattedText: string } {
+  const rate = plan.hasInterest && plan.interestPercent ? Number(plan.interestPercent) : 0;
+  const totalAmount = Math.round(basePrice * (1 + rate / 100));
+  const perInstallment = Math.round(totalAmount / Math.max(1, plan.count));
+  const fixedText = plan.isFixed ? " fijas" : "";
+  const interestText = plan.hasInterest ? "con interés" : "sin interés";
+  const formattedText = `${plan.count} cuotas${fixedText} ${interestText} de ${formatCurrency(perInstallment)}`;
+  return { perInstallment, totalAmount, formattedText };
 }

@@ -3,10 +3,20 @@
 import React, { useState, useEffect } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
-import { getStoredProducts, formatCurrency, fetchProductBySlug, fetchProducts } from "@/lib/store";
+import {
+  getStoredProducts,
+  formatCurrency,
+  fetchProductBySlug,
+  fetchProducts,
+  getStoredSettings,
+  fetchStoreSettings,
+  getEffectiveInstallmentsForProduct,
+  getFeaturedInstallmentForProduct,
+  calculateInstallment,
+} from "@/lib/store";
 import { INITIAL_PRODUCTS } from "@/lib/data";
 import { useCart } from "@/context/CartContext";
-import { Product } from "@/lib/types";
+import { Product, StoreSettings } from "@/lib/types";
 import ProductCard from "./ProductCard";
 import { trackAnalyticsEvent } from "@/lib/supabase";
 import {
@@ -17,6 +27,8 @@ import {
   ShoppingBag,
   Check,
   Zap,
+  CreditCard,
+  X,
 } from "lucide-react";
 
 export default function SingleProductClient({ slug: propSlug }: { slug?: string }) {
@@ -46,6 +58,16 @@ export default function SingleProductClient({ slug: propSlug }: { slug?: string 
   const [quantity, setQuantity] = useState(1);
   const [isAddedToast, setIsAddedToast] = useState(false);
   const [isLoadingProduct, setIsLoadingProduct] = useState(!initialProd);
+  const [storeSettings, setStoreSettings] = useState<StoreSettings>(() => getStoredSettings());
+  const [isInstallmentsModalOpen, setIsInstallmentsModalOpen] = useState(false);
+
+  useEffect(() => {
+    setStoreSettings(getStoredSettings());
+    fetchStoreSettings().then((s) => setStoreSettings(s));
+    const handleSettingsUpdate = () => setStoreSettings(getStoredSettings());
+    window.addEventListener("settings_updated", handleSettingsUpdate);
+    return () => window.removeEventListener("settings_updated", handleSettingsUpdate);
+  }, []);
 
   useEffect(() => {
     const applyFoundProduct = (found: Product) => {
@@ -346,6 +368,30 @@ export default function SingleProductClient({ slug: propSlug }: { slug?: string 
               <span>Transferencia bancaria 20% OFF: {formatCurrency(transferPrice)}</span>
             </div>
 
+            {/* Cuota destacada (misma que catálogo) + Botón "Ver todas las cuotas" */}
+            {(() => {
+              const activeInstallments = getEffectiveInstallmentsForProduct(product, storeSettings);
+              const featuredInstallment = getFeaturedInstallmentForProduct(product, storeSettings);
+              if (activeInstallments.length === 0 || !featuredInstallment) return null;
+              const featuredCalc = calculateInstallment(finalUnitPrice, featuredInstallment);
+
+              return (
+                <div className="pt-[0.6vh] flex flex-wrap items-center gap-x-[2vw] sm:gap-x-[0.8vw] gap-y-[0.5vh]">
+                  <div className="inline-flex items-center space-x-[1.5vw] sm:space-x-[0.45vw] text-gray-800 text-[3.3vw] sm:text-[1.4vw] lg:text-[0.92vw]">
+                    <CreditCard className="w-[4vw] sm:w-[1.6vw] lg:w-[1vw] h-[4vw] sm:h-[1.6vw] lg:h-[1vw] text-[#c25e1a] flex-shrink-0" />
+                    <span className="font-medium">{featuredCalc.formattedText}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setIsInstallmentsModalOpen(true)}
+                    className="text-[2.9vw] sm:text-[1.2vw] lg:text-[0.82vw] font-bold text-[#c25e1a] hover:text-[#9e460e] underline underline-offset-4 cursor-pointer transition-colors"
+                  >
+                    Ver todas las cuotas
+                  </button>
+                </div>
+              );
+            })()}
+
             {/* Banner de Entrega en 48 hs */}
             {product.entrega48hs && (
               <div className="flex items-center space-x-[2.5vw] sm:space-x-[1vw] bg-amber-50/90 border border-amber-300/80 rounded-[1.2vw] sm:rounded-[0.6vw] p-[3vw] sm:p-[1.2vw] text-amber-950 shadow-xs mt-[1vh]">
@@ -611,6 +657,101 @@ export default function SingleProductClient({ slug: propSlug }: { slug?: string 
           ))}
         </div>
       </div>
+
+      {/* Modal: Ver todas las cuotas de este producto */}
+      {isInstallmentsModalOpen && (
+        <div
+          className="fixed inset-0 z-[100] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setIsInstallmentsModalOpen(false)}
+        >
+          <div
+            className="bg-white rounded-2xl max-w-lg w-full shadow-2xl border border-gray-200 overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 py-4 border-b border-gray-100 flex items-center justify-between bg-gray-50/70">
+              <div className="flex items-center space-x-2.5">
+                <div className="w-8 h-8 rounded-xl bg-orange-50 border border-orange-200 text-[#c25e1a] flex items-center justify-center">
+                  <CreditCard size={17} />
+                </div>
+                <div>
+                  <h3 className="font-heading text-sm font-bold uppercase tracking-wider text-gray-900">
+                    Opciones de Cuotas
+                  </h3>
+                  <p className="text-[11px] text-gray-500 truncate max-w-[260px] sm:max-w-[340px]">
+                    {product.title} · Precio base {formatCurrency(finalUnitPrice)}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsInstallmentsModalOpen(false)}
+                className="p-1.5 rounded-lg text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition-colors cursor-pointer"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-2.5 max-h-[65vh] overflow-y-auto">
+              {getEffectiveInstallmentsForProduct(product, storeSettings).map((plan) => {
+                const calc = calculateInstallment(finalUnitPrice, plan);
+                const isFeatured =
+                  plan.id === getFeaturedInstallmentForProduct(product, storeSettings)?.id;
+
+                return (
+                  <div
+                    key={plan.id}
+                    className={`p-3.5 rounded-xl border flex items-center justify-between gap-3 ${
+                      isFeatured
+                        ? "border-[#c25e1a] bg-orange-50/50"
+                        : "border-gray-200 bg-white"
+                    }`}
+                  >
+                    <div className="space-y-0.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-bold text-sm text-gray-900">
+                          {plan.count} cuotas{plan.isFixed ? " fijas" : ""} de {formatCurrency(calc.perInstallment)}
+                        </span>
+                        {!plan.hasInterest ? (
+                          <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold uppercase">
+                            Sin interés
+                          </span>
+                        ) : (
+                          <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold uppercase">
+                            Con interés{plan.interestPercent ? ` (+${plan.interestPercent}%)` : ""}
+                          </span>
+                        )}
+                      </div>
+                      {plan.label && (
+                        <p className="text-[11px] text-gray-500">{plan.label}</p>
+                      )}
+                    </div>
+
+                    <div className="text-right flex-shrink-0">
+                      <p className="text-[11px] text-gray-400 uppercase font-semibold">Total</p>
+                      <p className="font-mono font-bold text-xs text-gray-800">
+                        {formatCurrency(calc.totalAmount)}
+                      </p>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="px-5 py-3.5 bg-gray-50 border-t border-gray-100 flex items-center justify-between text-xs">
+              <span className="text-gray-500 text-[11px]">
+                Transferencia bancaria 20% OFF: <strong className="text-emerald-700">{formatCurrency(transferPrice)}</strong>
+              </span>
+              <button
+                type="button"
+                onClick={() => setIsInstallmentsModalOpen(false)}
+                className="px-4 py-2 rounded-xl bg-black text-white font-bold text-xs uppercase tracking-wider hover:bg-zinc-800 cursor-pointer"
+              >
+                Cerrar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

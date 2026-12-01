@@ -8,12 +8,15 @@ import {
   GlobalAttribute,
   Order,
   DonWebFtpSettings,
+  InstallmentPlan,
+  StoreSettings,
 } from "@/lib/types";
 import { CATEGORIES } from "@/lib/data";
 import MediaLibraryView from "@/components/MediaLibraryView";
 import CategoriesManagerView from "@/components/CategoriesManagerView";
 import AttributesManagerView from "@/components/AttributesManagerView";
 import OrdersManagerView from "@/components/OrdersManagerView";
+import SettingsManagerView from "@/components/SettingsManagerView";
 import ProductVariationsManager from "@/components/ProductVariationsManager";
 import MediaPickerModal from "@/components/MediaPickerModal";
 import ProductImportExportModal from "@/components/ProductImportExportModal";
@@ -38,6 +41,9 @@ import {
   getStoredDonWebConfig,
   fetchDonWebConfig,
   saveDonWebConfigToSupabase,
+  getStoredSettings,
+  fetchStoreSettings,
+  calculateInstallment,
   formatCurrency,
 } from "@/lib/store";
 import {
@@ -86,6 +92,10 @@ import {
   MapPin,
   Check,
   Image as ImageIcon,
+  Settings,
+  CreditCard,
+  Star,
+  Power,
 } from "lucide-react";
 
 function generatePageNumbers(currentPage: number, totalPages: number): (number | string)[] {
@@ -102,7 +112,7 @@ function generatePageNumbers(currentPage: number, totalPages: number): (number |
 }
 
 export default function AdminDashboardPage() {
-  const [activeTab, setActiveTab] = useState<"dashboard" | "products" | "categories" | "attributes" | "media" | "orders" | "donweb">("dashboard");
+  const [activeTab, setActiveTab] = useState<"dashboard" | "products" | "categories" | "attributes" | "media" | "orders" | "donweb" | "settings">("dashboard");
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [attributesList, setAttributesList] = useState<GlobalAttribute[]>([]);
   const [categoriesList, setCategoriesList] = useState<Category[]>([]);
@@ -123,6 +133,7 @@ export default function AdminDashboardPage() {
   const [products, setProducts] = useState<Product[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
   const [donwebConfig, setDonwebConfig] = useState<DonWebFtpSettings>(getStoredDonWebConfig());
+  const [storeSettings, setStoreSettings] = useState<StoreSettings>(getStoredSettings());
 
   // Analytics from Supabase
   const [analytics, setAnalytics] = useState<AnalyticsSummary | null>(null);
@@ -178,10 +189,16 @@ export default function AdminDashboardPage() {
     const handleDonwebUpdate = () => setDonwebConfig(getStoredDonWebConfig());
     window.addEventListener("donweb_updated", handleDonwebUpdate);
 
+    setStoreSettings(getStoredSettings());
+    fetchStoreSettings().then((cfg) => setStoreSettings(cfg));
+    const handleSettingsUpdate = () => setStoreSettings(getStoredSettings());
+    window.addEventListener("settings_updated", handleSettingsUpdate);
+
     return () => {
       window.removeEventListener("products_updated", handleProdsUpdate);
       window.removeEventListener("orders_updated", handleOrdersUpdate);
       window.removeEventListener("donweb_updated", handleDonwebUpdate);
+      window.removeEventListener("settings_updated", handleSettingsUpdate);
     };
   }, []);
 
@@ -362,6 +379,10 @@ export default function AdminDashboardPage() {
           ...(editingProduct as Product),
           entrega48hs: Boolean(editingProduct.entrega48hs),
           descuentoLeyenda: editingProduct.descuentoLeyenda?.trim() || undefined,
+          customInstallmentsEnabled: Boolean(editingProduct.customInstallmentsEnabled),
+          customInstallments: editingProduct.customInstallmentsEnabled
+            ? editingProduct.customInstallments || []
+            : undefined,
           productType: editingProduct.productType || "simple",
           attributes: editingProduct.attributes || [],
           productVariations: editingProduct.productVariations || [],
@@ -386,6 +407,10 @@ export default function AdminDashboardPage() {
           regularPrice: Number(editingProduct.regularPrice || effectivePrice),
           salePrice: editingProduct.salePrice ? Number(editingProduct.salePrice) : editingProduct.productVariations?.[0]?.salePrice,
           descuentoLeyenda: editingProduct.descuentoLeyenda?.trim() || undefined,
+          customInstallmentsEnabled: Boolean(editingProduct.customInstallmentsEnabled),
+          customInstallments: editingProduct.customInstallmentsEnabled
+            ? editingProduct.customInstallments || []
+            : undefined,
           category: finalCats[0],
           categories: finalCats,
           subcategory: finalSubcats[0] || "",
@@ -975,6 +1000,33 @@ export default function AdminDashboardPage() {
             <UploadCloud size={20} className={activeTab === "donweb" ? "text-[#FC7D00]" : "text-white"} />
             {!sidebarCollapsed && <span className="tracking-wide text-[13px]">Multimedia DonWeb</span>}
           </button>
+
+          {/* Configuraciones */}
+          <button
+            onClick={() => {
+              safelyNavigate(() => {
+                setActiveTab("settings");
+                setEditingProduct(null);
+              });
+            }}
+            title={sidebarCollapsed ? "Configuraciones" : undefined}
+            className={`w-full flex items-center transition-all duration-200 text-left font-bold relative group ${
+              sidebarCollapsed
+                ? `justify-center py-2.5 rounded-xl ${
+                    activeTab === "settings"
+                      ? "bg-white text-[#FC7D00] shadow-md"
+                      : "text-white hover:bg-black/10"
+                  }`
+                : `space-x-3 px-3.5 py-2.5 rounded-xl ${
+                    activeTab === "settings"
+                      ? "bg-white text-[#FC7D00] shadow-md"
+                      : "text-white hover:bg-black/10"
+                  }`
+            }`}
+          >
+            <Settings size={20} className={activeTab === "settings" ? "text-[#FC7D00]" : "text-white"} />
+            {!sidebarCollapsed && <span className="tracking-wide text-[13px]">Configuraciones</span>}
+          </button>
         </nav>
 
         {/* Sidebar Footer: Info Box & Store Link */}
@@ -1195,6 +1247,22 @@ export default function AdminDashboardPage() {
                 <UploadCloud size={20} />
                 <span className="tracking-wide text-[13px]">FTP DonWeb</span>
               </button>
+
+              <button
+                onClick={() => {
+                  safelyNavigate(() => {
+                    setActiveTab("settings");
+                    setEditingProduct(null);
+                    setMobileMenuOpen(false);
+                  });
+                }}
+                className={`w-full flex items-center space-x-3 px-3.5 py-3 rounded-xl font-bold transition-all text-left cursor-pointer ${
+                  activeTab === "settings" ? "bg-white text-[#FC7D00] shadow-md" : "text-white hover:bg-black/10"
+                }`}
+              >
+                <Settings size={20} />
+                <span className="tracking-wide text-[13px]">Configuraciones</span>
+              </button>
             </nav>
 
             {/* Mobile Footer */}
@@ -1237,6 +1305,7 @@ export default function AdminDashboardPage() {
               {activeTab === "media" && "Biblioteca Multimedia"}
               {activeTab === "orders" && "Gestión de Pedidos & Checkout"}
               {activeTab === "donweb" && "Almacenamiento Multimedia DonWeb"}
+              {activeTab === "settings" && "Configuraciones & Planes de Cuotas"}
             </h2>
           </div>
 
@@ -2180,6 +2249,300 @@ export default function AdminDashboardPage() {
                         baseProductSku={editingProduct.sku}
                         defaultImages={editingProduct.images || []}
                       />
+
+                      {/* Card 2B: Cuotas y Financiación Individual del Mueble */}
+                      <div className="bg-white p-4 sm:p-7 rounded-2xl border border-gray-200/80 shadow-sm space-y-5">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-gray-100">
+                          <div className="flex items-center space-x-2.5">
+                            <CreditCard size={18} className="text-[#c25e1a]" />
+                            <div>
+                              <h4 className="font-heading text-sm font-bold text-gray-900 uppercase tracking-wider">
+                                Cuotas y Financiación del Producto
+                              </h4>
+                              <p className="text-[11px] text-gray-500">
+                                Elegí si usa las cuotas globales o definí planes personalizados solo para este mueble.
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setEditingProduct({
+                                  ...editingProduct,
+                                  customInstallmentsEnabled: false,
+                                })
+                              }
+                              className={`px-3 py-1.5 rounded-xl text-[11px] font-bold border transition-all cursor-pointer ${
+                                !editingProduct.customInstallmentsEnabled
+                                  ? "bg-black text-white border-black"
+                                  : "bg-gray-50 text-gray-600 border-gray-200 hover:bg-gray-100"
+                              }`}
+                            >
+                              Usar Global
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const seeded =
+                                  editingProduct.customInstallments && editingProduct.customInstallments.length > 0
+                                    ? editingProduct.customInstallments
+                                    : storeSettings.installments.map((p) => ({ ...p }));
+                                setEditingProduct({
+                                  ...editingProduct,
+                                  customInstallmentsEnabled: true,
+                                  customInstallments: seeded,
+                                });
+                              }}
+                              className={`px-3 py-1.5 rounded-xl text-[11px] font-bold border transition-all cursor-pointer ${
+                                editingProduct.customInstallmentsEnabled
+                                  ? "bg-[#FC7D00] text-white border-[#FC7D00]"
+                                  : "bg-gray-50 text-gray-600 border-gray-200 hover:bg-gray-100"
+                              }`}
+                            >
+                              Personalizar este producto
+                            </button>
+                          </div>
+                        </div>
+
+                        {!editingProduct.customInstallmentsEnabled ? (
+                          <div className="p-4 rounded-xl bg-gray-50 border border-gray-200/80 space-y-2.5">
+                            <div className="flex items-center justify-between text-xs">
+                              <span className="font-bold text-gray-800 uppercase tracking-wider text-[11px]">
+                                Usando Configuración Global de la Tienda
+                              </span>
+                              <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold">
+                                Sincronizado
+                              </span>
+                            </div>
+                            <div className="flex flex-wrap gap-2">
+                              {storeSettings.installments
+                                .filter((p) => p.isActive)
+                                .map((plan) => {
+                                  const refPrice =
+                                    editingProduct.salePrice && editingProduct.salePrice < (editingProduct.regularPrice || 0)
+                                      ? editingProduct.salePrice
+                                      : editingProduct.regularPrice || 0;
+                                  const calc = calculateInstallment(refPrice, plan);
+                                  return (
+                                    <div
+                                      key={plan.id}
+                                      className={`px-3 py-1.5 rounded-xl border text-[11px] flex items-center space-x-1.5 ${
+                                        plan.isFeaturedCatalog
+                                          ? "bg-orange-50 border-[#c25e1a]/40 text-[#9e460e] font-bold"
+                                          : "bg-white border-gray-200 text-gray-700"
+                                      }`}
+                                    >
+                                      {plan.isFeaturedCatalog && <Star size={11} className="fill-[#c25e1a] text-[#c25e1a]" />}
+                                      <span>{refPrice > 0 ? calc.formattedText : `${plan.count} cuotas${plan.isFixed ? " fijas" : ""} ${plan.hasInterest ? "con interés" : "sin interés"}`}</span>
+                                    </div>
+                                  );
+                                })}
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="space-y-3">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="text-[11px] font-semibold text-gray-600">
+                                Configurá qué cuotas aplican, editalas o agregá nuevas opciones para este producto:
+                              </span>
+                              <div className="flex items-center gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEditingProduct({
+                                      ...editingProduct,
+                                      customInstallments: storeSettings.installments.map((p) => ({ ...p })),
+                                    });
+                                  }}
+                                  className="px-2.5 py-1.5 rounded-lg border border-gray-200 bg-gray-50 hover:bg-gray-100 text-[11px] font-semibold text-gray-700 cursor-pointer"
+                                >
+                                  Copiar desde Global
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const current = editingProduct.customInstallments || [];
+                                    const newPlan: InstallmentPlan = {
+                                      id: `inst_prod_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+                                      count: 3,
+                                      hasInterest: false,
+                                      interestPercent: 0,
+                                      isFixed: true,
+                                      isActive: true,
+                                      isFeaturedCatalog: current.length === 0 || !current.some((c) => c.isActive && c.isFeaturedCatalog),
+                                      label: "",
+                                    };
+                                    setEditingProduct({
+                                      ...editingProduct,
+                                      customInstallments: [...current, newPlan],
+                                    });
+                                  }}
+                                  className="px-3 py-1.5 rounded-lg bg-black hover:bg-zinc-800 text-white text-[11px] font-bold flex items-center space-x-1 cursor-pointer"
+                                >
+                                  <Plus size={12} />
+                                  <span>Agregar otra cuota</span>
+                                </button>
+                              </div>
+                            </div>
+
+                            {(editingProduct.customInstallments || []).map((plan) => {
+                              const refPrice =
+                                editingProduct.salePrice && editingProduct.salePrice < (editingProduct.regularPrice || 0)
+                                  ? editingProduct.salePrice
+                                  : editingProduct.regularPrice || 0;
+                              const calc = calculateInstallment(refPrice, plan);
+
+                              const updateItem = (patch: Partial<InstallmentPlan>) => {
+                                const updated = (editingProduct.customInstallments || []).map((item) => {
+                                  if (item.id === plan.id) return { ...item, ...patch };
+                                  if (patch.isFeaturedCatalog) return { ...item, isFeaturedCatalog: false };
+                                  return item;
+                                });
+                                setEditingProduct({
+                                  ...editingProduct,
+                                  customInstallments: updated,
+                                });
+                              };
+
+                              return (
+                                <div
+                                  key={plan.id}
+                                  className={`p-3.5 rounded-xl border transition-all space-y-2.5 ${
+                                    !plan.isActive
+                                      ? "bg-gray-50 border-gray-200 opacity-65"
+                                      : plan.isFeaturedCatalog
+                                      ? "bg-orange-50/40 border-[#c25e1a] shadow-xs"
+                                      : "bg-white border-gray-200"
+                                  }`}
+                                >
+                                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center">
+                                    <div className="sm:col-span-2">
+                                      <label className="block text-[9px] font-bold uppercase text-gray-500 mb-0.5">
+                                        Cuotas
+                                      </label>
+                                      <input
+                                        type="number"
+                                        min={1}
+                                        max={48}
+                                        value={plan.count}
+                                        onChange={(e) => updateItem({ count: Math.max(1, Number(e.target.value)) })}
+                                        className="w-full p-2 border border-gray-200 rounded-lg font-mono text-xs font-bold bg-white outline-none"
+                                      />
+                                    </div>
+
+                                    <div className="sm:col-span-4 flex items-end gap-1.5">
+                                      <div className="flex-1">
+                                        <label className="block text-[9px] font-bold uppercase text-gray-500 mb-0.5">
+                                          Interés
+                                        </label>
+                                        <select
+                                          value={plan.hasInterest ? "con" : "sin"}
+                                          onChange={(e) => {
+                                            const hasInt = e.target.value === "con";
+                                            updateItem({
+                                              hasInterest: hasInt,
+                                              interestPercent: hasInt ? plan.interestPercent || 20 : 0,
+                                            });
+                                          }}
+                                          className="w-full p-2 border border-gray-200 rounded-lg text-xs font-semibold bg-white outline-none"
+                                        >
+                                          <option value="sin">Sin interés</option>
+                                          <option value="con">Con interés</option>
+                                        </select>
+                                      </div>
+                                      {plan.hasInterest && (
+                                        <div className="w-16">
+                                          <label className="block text-[9px] font-bold uppercase text-gray-500 mb-0.5">
+                                            %
+                                          </label>
+                                          <input
+                                            type="number"
+                                            min={0}
+                                            step="0.5"
+                                            value={plan.interestPercent ?? 0}
+                                            onChange={(e) => updateItem({ interestPercent: Number(e.target.value) })}
+                                            className="w-full p-2 border border-gray-200 rounded-lg font-mono text-xs font-bold bg-white outline-none"
+                                          />
+                                        </div>
+                                      )}
+                                    </div>
+
+                                    <div className="sm:col-span-6 flex flex-wrap items-center justify-end gap-1.5 sm:pt-3">
+                                      <button
+                                        type="button"
+                                        onClick={() => updateItem({ isFixed: !plan.isFixed })}
+                                        className={`px-2.5 py-1.5 rounded-lg text-[10px] font-bold border cursor-pointer ${
+                                          plan.isFixed
+                                            ? "bg-gray-900 text-white border-gray-900"
+                                            : "bg-white text-gray-600 border-gray-200"
+                                        }`}
+                                      >
+                                        {plan.isFixed ? "✓ Fijas" : "Fijas"}
+                                      </button>
+
+                                      <button
+                                        type="button"
+                                        disabled={!plan.isActive}
+                                        onClick={() => updateItem({ isFeaturedCatalog: true })}
+                                        className={`px-2.5 py-1.5 rounded-lg text-[10px] font-bold border flex items-center space-x-1 cursor-pointer disabled:opacity-40 ${
+                                          plan.isFeaturedCatalog && plan.isActive
+                                            ? "bg-[#c25e1a] text-white border-[#c25e1a]"
+                                            : "bg-white text-gray-600 border-gray-200"
+                                        }`}
+                                      >
+                                        <Star size={11} className={plan.isFeaturedCatalog && plan.isActive ? "fill-white" : ""} />
+                                        <span>{plan.isFeaturedCatalog && plan.isActive ? "Catálogo" : "Destacar"}</span>
+                                      </button>
+
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          updateItem({
+                                            isActive: !plan.isActive,
+                                            ...(plan.isActive && plan.isFeaturedCatalog ? { isFeaturedCatalog: false } : {}),
+                                          })
+                                        }
+                                        className={`px-2.5 py-1.5 rounded-lg text-[10px] font-bold border flex items-center space-x-1 cursor-pointer ${
+                                          plan.isActive
+                                            ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                            : "bg-gray-100 text-gray-500 border-gray-200"
+                                        }`}
+                                      >
+                                        <Power size={11} />
+                                        <span>{plan.isActive ? "Aplica" : "Inactiva"}</span>
+                                      </button>
+
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          const filtered = (editingProduct.customInstallments || []).filter((i) => i.id !== plan.id);
+                                          setEditingProduct({
+                                            ...editingProduct,
+                                            customInstallments: filtered,
+                                          });
+                                        }}
+                                        className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 cursor-pointer"
+                                        title="Quitar cuota"
+                                      >
+                                        <Trash2 size={14} />
+                                      </button>
+                                    </div>
+                                  </div>
+
+                                  {refPrice > 0 && (
+                                    <p className="text-[10px] text-gray-500 pt-1 border-t border-gray-100">
+                                      Vista previa: <strong className="text-gray-900">{calc.formattedText}</strong>
+                                      {plan.hasInterest && plan.interestPercent ? ` (Total: ${formatCurrency(calc.totalAmount)})` : ""}
+                                    </p>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
                     </div>
 
                     {/* Right 1 Column: Price, Stock & Image Preview */}
@@ -3039,6 +3402,9 @@ export default function AdminDashboardPage() {
 
           {/* TAB: MEDIA LIBRARY */}
           {activeTab === "media" && <MediaLibraryView />}
+
+          {/* TAB: CONFIGURACIONES */}
+          {activeTab === "settings" && <SettingsManagerView />}
 
           {/* TAB 3: ORDERS */}
           {activeTab === "orders" && (

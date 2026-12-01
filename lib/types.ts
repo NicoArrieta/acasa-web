@@ -52,6 +52,22 @@ export interface ProductVariationItem {
   enabled: boolean;
 }
 
+export interface InstallmentPlan {
+  id: string;
+  count: number; // Cantidad de cuotas (ej: 3, 6, 9, 12)
+  hasInterest: boolean; // false = sin interés, true = con interés
+  interestPercent?: number; // % de interés total aplicado al precio base si hasInterest === true
+  isFixed: boolean; // true = cuotas fijas
+  isActive: boolean; // true = habilitada, false = desactivada
+  isFeaturedCatalog: boolean; // true = se muestra destacada en la tarjeta de catálogo y ficha de producto
+  label?: string; // Nombre o nota opcional (ej: "Visa / Mastercard", "Plan Ahora 12")
+}
+
+export interface StoreSettings {
+  installments: InstallmentPlan[];
+  updatedAt?: string;
+}
+
 export interface Product {
   id: string;
   slug: string;
@@ -62,6 +78,8 @@ export interface Product {
   regularPrice: number;
   salePrice?: number;
   descuentoLeyenda?: string;
+  customInstallmentsEnabled?: boolean;
+  customInstallments?: InstallmentPlan[];
   featured?: boolean;
   isNewArrival?: boolean;
   entrega48hs?: boolean;
