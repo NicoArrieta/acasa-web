@@ -105,9 +105,11 @@ export default function ProductsCatalog({
     let max = -Infinity;
     products.forEach((p) => {
       const price = p.salePrice ?? p.regularPrice;
-      if (price < min) min = price;
+      if (price > 0 && price < min) min = price;
       if (price > max) max = price;
     });
+    if (!Number.isFinite(min)) min = 0;
+    if (!Number.isFinite(max) || max <= 0) max = 1500000;
     return {
       minBound: Math.floor(min / 10000) * 10000,
       maxBound: Math.ceil(max / 10000) * 10000,
@@ -144,8 +146,8 @@ export default function ProductsCatalog({
   const filteredProducts = useMemo(() => {
     return products
       .filter((p) => {
-        // Exclude dummy or price 0 products
-        if (!p.regularPrice || p.regularPrice <= 0 || p.title.toLowerCase().trim() === "producto") {
+        // Exclude dummy placeholder products
+        if (p.title.toLowerCase().trim() === "producto") {
           return false;
         }
 
@@ -157,9 +159,9 @@ export default function ProductsCatalog({
         if (selectedSubcategory && p.subcategory !== selectedSubcategory) {
           return false;
         }
-        // Linea filter (practica vs premium)
+        // Linea filter (practica vs premium vs ambas)
         if (selectedLinea && selectedLinea !== "todas") {
-          if (p.linea !== selectedLinea) {
+          if (p.linea !== selectedLinea && p.linea !== "ambas") {
             return false;
           }
         }
@@ -178,7 +180,7 @@ export default function ProductsCatalog({
         // Price Range filter
         if (isPriceFilterActive) {
           const price = p.salePrice ?? p.regularPrice;
-          if (price < priceRange[0] || price > priceRange[1]) {
+          if (price <= 0 || price < priceRange[0] || price > priceRange[1]) {
             return false;
           }
         }
@@ -187,7 +189,11 @@ export default function ProductsCatalog({
       .sort((a, b) => {
         const priceA = a.salePrice ?? a.regularPrice;
         const priceB = b.salePrice ?? b.regularPrice;
-        if (sortBy === "price-asc") return priceA - priceB;
+        if (sortBy === "price-asc") {
+          const effA = priceA > 0 ? priceA : Number.MAX_SAFE_INTEGER;
+          const effB = priceB > 0 ? priceB : Number.MAX_SAFE_INTEGER;
+          return effA - effB;
+        }
         if (sortBy === "price-desc") return priceB - priceA;
         if (sortBy === "newest")
           return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
@@ -276,8 +282,8 @@ export default function ProductsCatalog({
 
       {/* Filter and Sort Toolbar */}
       <div className="flex flex-col gap-[2vh] pb-[2vh] border-b border-gray-200">
-        {/* Categories Pills - Smooth horizontal swipe on mobile */}
-        <div className="flex items-center space-x-[2.2vw] sm:space-x-[0.7vw] overflow-x-auto pb-[1.2vh] scrollbar-none -mx-[5vw] px-[5vw] sm:mx-0 sm:px-0">
+        {/* Categories Pills - Smooth horizontal swipe on mobile, clean wrap on desktop */}
+        <div className="flex items-center space-x-[2.2vw] sm:space-x-0 sm:flex-wrap sm:gap-x-[0.65vw] sm:gap-y-[0.9vh] overflow-x-auto sm:overflow-visible pb-[1.2vh] scrollbar-none -mx-[5vw] px-[5vw] sm:mx-0 sm:px-0">
           <button
             onClick={() => {
               setSelectedCategory("todas");
@@ -467,7 +473,15 @@ export default function ProductsCatalog({
         <>
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-[2.5vw] sm:gap-x-[2vw] lg:gap-x-[1.5vw] gap-y-[3vh] sm:gap-y-[4vh] mt-[3vh]">
             {paginatedProducts.map((product) => (
-              <ProductCard key={product.id} product={product} />
+              <ProductCard
+                key={product.id}
+                product={product}
+                contextLinea={
+                  selectedLinea === "practica" || selectedLinea === "premium"
+                    ? selectedLinea
+                    : undefined
+                }
+              />
             ))}
           </div>
 

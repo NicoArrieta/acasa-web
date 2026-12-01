@@ -1744,10 +1744,16 @@ export default function AdminDashboardPage() {
                                     className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider ${
                                       prod.linea === "premium"
                                         ? "bg-emerald-100 text-emerald-800"
+                                        : prod.linea === "ambas"
+                                        ? "bg-indigo-100 text-indigo-800"
                                         : "bg-orange-100 text-[#c25e1a]"
                                     }`}
                                   >
-                                    {prod.linea === "premium" ? "Premium" : "Práctica"}
+                                    {prod.linea === "premium"
+                                      ? "Premium"
+                                      : prod.linea === "ambas"
+                                      ? "Ambas"
+                                      : "Práctica"}
                                   </span>
                                 </td>
                                 <td className="p-4 font-mono text-gray-400">{prod.sku || "-"}</td>
@@ -1977,7 +1983,7 @@ export default function AdminDashboardPage() {
                           <label className="block font-semibold text-gray-700 mb-2 uppercase tracking-wider text-[11px]">
                             Línea de Venta Comercial *
                           </label>
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                             <button
                               type="button"
                               onClick={() => setEditingProduct({ ...editingProduct, linea: "practica" })}
@@ -2028,7 +2034,34 @@ export default function AdminDashboardPage() {
                                 Línea personalizada y diseño
                               </p>
                               <p className="text-[10px] text-gray-400 mt-0.5">
-                                Maderas nobles, tapizados, lustre · Sucursal Alma Gardenia
+                                Maderas nobles, tapizados, lustre · Sucursal Luján
+                              </p>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => setEditingProduct({ ...editingProduct, linea: "ambas" })}
+                              className={`p-4 rounded-xl border-2 text-left transition-all ${
+                                editingProduct.linea === "ambas"
+                                  ? "border-indigo-600 bg-indigo-50/40 shadow-xs"
+                                  : "border-gray-200 hover:border-gray-300 bg-white"
+                              }`}
+                            >
+                              <div className="flex items-center justify-between">
+                                <span className="font-bold text-xs uppercase tracking-wider text-indigo-700">
+                                  Ambas Líneas
+                                </span>
+                                {editingProduct.linea === "ambas" && (
+                                  <span className="w-5 h-5 rounded-full bg-indigo-600 text-white flex items-center justify-center">
+                                    <Check size={12} />
+                                  </span>
+                                )}
+                              </div>
+                              <p className="text-[11px] text-gray-600 font-medium mt-1">
+                                Práctica & Premium
+                              </p>
+                              <p className="text-[10px] text-gray-400 mt-0.5">
+                                Visible en ambas líneas · Sucursal Luján y Mitre
                               </p>
                             </button>
                           </div>
@@ -3251,10 +3284,16 @@ export default function AdminDashboardPage() {
                                     className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider ${
                                       p.linea === "premium"
                                         ? "bg-emerald-100 text-emerald-800"
+                                        : p.linea === "ambas"
+                                        ? "bg-indigo-100 text-indigo-800"
                                         : "bg-orange-100 text-[#c25e1a]"
                                     }`}
                                   >
-                                    {p.linea === "premium" ? "Premium" : "Práctica"}
+                                    {p.linea === "premium"
+                                      ? "Premium"
+                                      : p.linea === "ambas"
+                                      ? "Ambas"
+                                      : "Práctica"}
                                   </span>
                                   {p.entrega48hs && (
                                     <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-orange-100 text-[#c25e1a] border border-orange-200 inline-flex items-center gap-1">
@@ -3277,7 +3316,9 @@ export default function AdminDashboardPage() {
                               <td className="p-4">
                                 <div className="flex flex-col">
                                   <span className="font-bold text-gray-900 font-mono">
-                                    {formatCurrency(p.salePrice ?? p.regularPrice)}
+                                    {(p.salePrice ?? p.regularPrice) > 0
+                                      ? formatCurrency(p.salePrice ?? p.regularPrice)
+                                      : "A confirmar"}
                                   </span>
                                   {p.salePrice && p.salePrice < p.regularPrice && (
                                     <div className="flex items-center gap-1.5 mt-0.5">
@@ -3389,10 +3430,16 @@ export default function AdminDashboardPage() {
                                   className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${
                                     p.linea === "premium"
                                       ? "bg-emerald-100 text-emerald-800"
+                                      : p.linea === "ambas"
+                                      ? "bg-indigo-100 text-indigo-800"
                                       : "bg-orange-100 text-[#c25e1a]"
                                   }`}
                                 >
-                                  {p.linea === "premium" ? "Premium" : "Práctica"}
+                                  {p.linea === "premium"
+                                    ? "Premium"
+                                    : p.linea === "ambas"
+                                    ? "Ambas"
+                                    : "Práctica"}
                                 </span>
                                 {p.entrega48hs && (
                                   <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-orange-100 text-[#c25e1a] border border-orange-200 inline-flex items-center gap-1">
@@ -3411,7 +3458,9 @@ export default function AdminDashboardPage() {
 
                               <div className="text-right">
                                 <span className="font-bold text-gray-900 font-mono text-sm">
-                                  {formatCurrency(p.salePrice ?? p.regularPrice)}
+                                  {(p.salePrice ?? p.regularPrice) > 0
+                                    ? formatCurrency(p.salePrice ?? p.regularPrice)
+                                    : "A confirmar"}
                                 </span>
                                 {p.salePrice && p.salePrice < p.regularPrice && (
                                   <div className="flex items-center justify-end gap-1 mt-0.5">

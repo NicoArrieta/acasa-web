@@ -78,10 +78,11 @@ const INITIAL_PRODUCT_SLUGS = new Set(INITIAL_PRODUCTS.map((p) => p.slug));
  */
 export function getProductHref(slug: string, linea?: string): string {
   if (!slug) return "/productos";
+  const effectiveLinea = linea === "practica" || linea === "premium" ? linea : undefined;
   if (INITIAL_PRODUCT_SLUGS.has(slug)) {
-    return `/producto/${slug}${linea ? `?linea=${linea}` : ""}`;
+    return `/producto/${slug}${effectiveLinea ? `?linea=${effectiveLinea}` : ""}`;
   }
-  return `/producto?slug=${encodeURIComponent(slug)}${linea ? `&linea=${linea}` : ""}`;
+  return `/producto?slug=${encodeURIComponent(slug)}${effectiveLinea ? `&linea=${effectiveLinea}` : ""}`;
 }
 
 // =========================================================================
@@ -233,49 +234,59 @@ export function mapProductToSupabaseRow(p: Product): any {
 }
 
 let memoryProductsCache: Product[] | null = null;
-let isFetchingFromSupabase = false;
+let inFlightProductsPromise: Promise<Product[]> | null = null;
 
 export async function fetchProducts(): Promise<Product[]> {
-  try {
-    const allRows: any[] = [];
-    let page = 0;
-    const pageSize = 1000;
-    let hadError = false;
-
-    while (true) {
-      const from = page * pageSize;
-      const to = from + pageSize - 1;
-      const { data, error } = await supabase
-        .from("products")
-        .select("*")
-        .order("created_at", { ascending: false })
-        .order("id", { ascending: true })
-        .range(from, to);
-
-      if (error) {
-        hadError = true;
-        console.error("Error fetching products from Supabase:", error);
-        break;
-      }
-      if (!data || data.length === 0) break;
-      allRows.push(...data);
-      if (data.length < pageSize) break;
-      page++;
-    }
-
-    if (!hadError) {
-      const mapped = allRows.map(mapSupabaseRowToProduct);
-      memoryProductsCache = mapped;
-      if (typeof window !== "undefined") {
-        window.dispatchEvent(new Event("products_updated"));
-      }
-      return mapped;
-    }
-  } catch (err) {
-    console.error("Failed to fetch products from Supabase:", err);
+  if (inFlightProductsPromise) {
+    return inFlightProductsPromise;
   }
 
-  return memoryProductsCache || INITIAL_PRODUCTS;
+  inFlightProductsPromise = (async () => {
+    try {
+      const allRows: any[] = [];
+      let page = 0;
+      const pageSize = 1000;
+      let hadError = false;
+
+      while (true) {
+        const from = page * pageSize;
+        const to = from + pageSize - 1;
+        const { data, error } = await supabase
+          .from("products")
+          .select("*")
+          .order("created_at", { ascending: false })
+          .order("id", { ascending: true })
+          .range(from, to);
+
+        if (error) {
+          hadError = true;
+          console.error("Error fetching products from Supabase:", error);
+          break;
+        }
+        if (!data || data.length === 0) break;
+        allRows.push(...data);
+        if (data.length < pageSize) break;
+        page++;
+      }
+
+      if (!hadError) {
+        const mapped = allRows.map(mapSupabaseRowToProduct);
+        memoryProductsCache = mapped;
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(new Event("products_updated"));
+        }
+        return mapped;
+      }
+    } catch (err) {
+      console.error("Failed to fetch products from Supabase:", err);
+    }
+
+    return memoryProductsCache || INITIAL_PRODUCTS;
+  })().finally(() => {
+    inFlightProductsPromise = null;
+  });
+
+  return inFlightProductsPromise;
 }
 
 export async function fetchProductBySlug(slug: string): Promise<Product | null> {
@@ -376,12 +387,7 @@ export function getStoredProducts(): Product[] {
   if (memoryProductsCache) return memoryProductsCache;
   if (typeof window === "undefined") return INITIAL_PRODUCTS;
 
-  if (!isFetchingFromSupabase) {
-    isFetchingFromSupabase = true;
-    fetchProducts().finally(() => {
-      isFetchingFromSupabase = false;
-    });
-  }
+  void fetchProducts();
 
   return INITIAL_PRODUCTS;
 }

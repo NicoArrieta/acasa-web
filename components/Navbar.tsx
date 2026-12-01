@@ -80,7 +80,7 @@ export default function Navbar() {
         if (slug) {
           const prods = getStoredProducts();
           const found = prods.find((p) => p.slug === slug);
-          if (found?.linea) {
+          if (found?.linea === "practica" || found?.linea === "premium") {
             setActiveLine(found.linea);
             try {
               localStorage.setItem("acasa_line", found.linea);
@@ -88,7 +88,7 @@ export default function Navbar() {
             return;
           }
           fetchProductBySlug(slug).then((live) => {
-            if (live?.linea) {
+            if (live?.linea === "practica" || live?.linea === "premium") {
               setActiveLine(live.linea);
               try {
                 localStorage.setItem("acasa_line", live.linea);

@@ -18,13 +18,19 @@ import { Check, ChevronLeft, ChevronRight, Zap } from "lucide-react";
 
 interface ProductCardProps {
   product: Product;
+  contextLinea?: "practica" | "premium";
 }
 
-export default function ProductCard({ product }: ProductCardProps) {
+export default function ProductCard({ product, contextLinea }: ProductCardProps) {
   const { addToCart } = useCart();
   const [justAdded, setJustAdded] = useState(false);
   const [activeImgIndex, setActiveImgIndex] = useState(0);
   const [storeSettings, setStoreSettings] = useState<StoreSettings>(() => getStoredSettings());
+
+  const hrefLinea =
+    contextLinea ||
+    (product.linea === "practica" || product.linea === "premium" ? product.linea : undefined);
+  const productHref = getProductHref(product.slug, hrefLinea);
 
   useEffect(() => {
     setStoreSettings(getStoredSettings());
@@ -35,14 +41,15 @@ export default function ProductCard({ product }: ProductCardProps) {
   }, []);
 
   // Pricing calculations
-  const hasDiscount = Boolean(product.salePrice && product.salePrice < product.regularPrice);
+  const hasPrice = Boolean(product.regularPrice && product.regularPrice > 0);
+  const hasDiscount = Boolean(hasPrice && product.salePrice && product.salePrice < product.regularPrice);
   const currentPrice = hasDiscount ? product.salePrice! : product.regularPrice;
   const oldPrice = hasDiscount ? product.regularPrice : null;
   const discountPercent = hasDiscount
     ? Math.round(((product.regularPrice - product.salePrice!) / product.regularPrice) * 100)
     : null;
 
-  const featuredInstallment = getFeaturedInstallmentForProduct(product, storeSettings);
+  const featuredInstallment = hasPrice ? getFeaturedInstallmentForProduct(product, storeSettings) : null;
   const installmentCalc = featuredInstallment
     ? calculateInstallment(currentPrice, featuredInstallment)
     : null;
@@ -74,7 +81,7 @@ export default function ProductCard({ product }: ProductCardProps) {
     <div className="group relative flex flex-col bg-white overflow-hidden rounded-[2vw] sm:rounded-[1.2vw] lg:rounded-[0.8vw] border border-gray-100 shadow-[0_2px_10px_rgba(0,0,0,0.03)] hover:shadow-[0_12px_30px_rgba(0,0,0,0.08)] hover:-translate-y-[0.4vh] transition-all duration-300 w-full">
       {/* 1. Image container - Flush to the top and side borders */}
       <Link
-        href={getProductHref(product.slug, product.linea)}
+        href={productHref}
         className="block relative aspect-square w-full overflow-hidden bg-gray-50 cursor-pointer"
       >
         <img
@@ -110,7 +117,7 @@ export default function ProductCard({ product }: ProductCardProps) {
       <div className="p-[3.5vw] sm:p-[2vw] lg:p-[1.2vw] flex-1 flex flex-col justify-between">
         {/* Product Title (Centered, uppercase, bold) */}
         <div className="min-h-[4vh] sm:min-h-[4.5vh] flex items-center justify-center text-center px-[0.5vw]">
-          <Link href={getProductHref(product.slug, product.linea)}>
+          <Link href={productHref}>
             <h3 className="font-heading font-bold text-[3.4vw] sm:text-[1.8vw] lg:text-[1.15vw] uppercase tracking-wider text-black group-hover:text-[#c25e1a] transition-colors leading-snug line-clamp-2">
               {product.title}
             </h3>
@@ -120,7 +127,11 @@ export default function ProductCard({ product }: ProductCardProps) {
         {/* Pricing Breakdown */}
         <div className="mt-[1.2vh] sm:mt-[1.5vh] space-y-[0.3vh] sm:space-y-[0.4vh] text-center flex-1 flex flex-col justify-center">
           {/* Main Price Row */}
-          {hasDiscount ? (
+          {!hasPrice ? (
+            <p className="text-[3.4vw] sm:text-[1.6vw] lg:text-[1vw] font-bold uppercase tracking-wider text-[#c25e1a]">
+              Consultar precio
+            </p>
+          ) : hasDiscount ? (
             <div className="flex items-center justify-center flex-wrap gap-x-[1.6vw] sm:gap-x-[0.5vw] gap-y-[0.3vh]">
               <span className="text-[3.6vw] sm:text-[1.9vw] lg:text-[1.15vw] font-bold text-black tracking-tight leading-none">
                 {formatCurrency(currentPrice)}
@@ -140,14 +151,14 @@ export default function ProductCard({ product }: ProductCardProps) {
           )}
 
           {/* Installment breakdown */}
-          {installmentCalc && (
+          {hasPrice && installmentCalc && (
             <p className="text-[2.8vw] sm:text-[1.3vw] lg:text-[0.85vw] font-light text-gray-700 tracking-tight">
               {installmentCalc.formattedText}
             </p>
           )}
 
           {/* Transfer Price in warm terracotta/copper */}
-          {transferInfo.enabled && (
+          {hasPrice && transferInfo.enabled && (
             <div className="pt-[0.4vh] sm:pt-[0.6vh]">
               <p className="text-[3.6vw] sm:text-[1.8vw] lg:text-[1.15vw] font-bold text-[#c25e1a] tracking-tight">
                 {formatCurrency(transferPrice)}
@@ -163,31 +174,40 @@ export default function ProductCard({ product }: ProductCardProps) {
         <div className="mt-[2vh] sm:mt-[2.5vh] pt-[1.5vh] sm:pt-[1.8vh] border-t border-gray-100 flex flex-col sm:flex-row items-center justify-between gap-[1vh] sm:gap-[0.5vw]">
           {/* "Más info" Underlined link */}
           <Link
-            href={getProductHref(product.slug, product.linea)}
+            href={productHref}
             className="text-[2.9vw] sm:text-[1.3vw] lg:text-[0.85vw] font-medium text-black underline underline-offset-4 hover:text-[#c25e1a] transition-colors text-center sm:text-left"
           >
             Más info
           </Link>
 
-          {/* Terracotta outline button: "Agregar al carrito" */}
-          <button
-            type="button"
-            onClick={handleQuickAdd}
-            className={`w-full sm:w-auto text-[2.8vw] sm:text-[1.2vw] lg:text-[0.82vw] font-medium px-[3vw] sm:px-[1.6vw] lg:px-[1.2vw] py-[0.9vh] sm:py-[0.7vh] rounded-[1vw] sm:rounded-[0.5vw] lg:rounded-[0.3vw] border transition-all duration-300 flex items-center justify-center space-x-[0.3vw] ${
-              justAdded
-                ? "bg-[#c25e1a] text-white border-[#c25e1a]"
-                : "border-[#c25e1a] text-[#c25e1a] hover:bg-[#c25e1a] hover:text-white"
-            }`}
-          >
-            {justAdded ? (
-              <>
-                <Check className="w-[3.2vw] sm:w-[1.4vw] lg:w-[0.9vw] h-[3.2vw] sm:h-[1.4vw] lg:h-[0.9vw] mr-[0.2vw]" />
-                <span>Agregado</span>
-              </>
-            ) : (
-              <span>Agregar al carrito</span>
-            )}
-          </button>
+          {/* Terracotta outline button: "Agregar al carrito" o "Consultar" */}
+          {hasPrice ? (
+            <button
+              type="button"
+              onClick={handleQuickAdd}
+              className={`w-full sm:w-auto text-[2.8vw] sm:text-[1.2vw] lg:text-[0.82vw] font-medium px-[3vw] sm:px-[1.6vw] lg:px-[1.2vw] py-[0.9vh] sm:py-[0.7vh] rounded-[1vw] sm:rounded-[0.5vw] lg:rounded-[0.3vw] border transition-all duration-300 flex items-center justify-center space-x-[0.3vw] ${
+                justAdded
+                  ? "bg-[#c25e1a] text-white border-[#c25e1a]"
+                  : "border-[#c25e1a] text-[#c25e1a] hover:bg-[#c25e1a] hover:text-white"
+              }`}
+            >
+              {justAdded ? (
+                <>
+                  <Check className="w-[3.2vw] sm:w-[1.4vw] lg:w-[0.9vw] h-[3.2vw] sm:h-[1.4vw] lg:h-[0.9vw] mr-[0.2vw]" />
+                  <span>Agregado</span>
+                </>
+              ) : (
+                <span>Agregar al carrito</span>
+              )}
+            </button>
+          ) : (
+            <Link
+              href={productHref}
+              className="w-full sm:w-auto text-[2.8vw] sm:text-[1.2vw] lg:text-[0.82vw] font-medium px-[3vw] sm:px-[1.6vw] lg:px-[1.2vw] py-[0.9vh] sm:py-[0.7vh] rounded-[1vw] sm:rounded-[0.5vw] lg:rounded-[0.3vw] border border-[#c25e1a] text-[#c25e1a] hover:bg-[#c25e1a] hover:text-white transition-all duration-300 flex items-center justify-center"
+            >
+              <span>Ver detalles</span>
+            </Link>
+          )}
         </div>
       </div>
     </div>

@@ -89,7 +89,7 @@ export interface Product {
   featured?: boolean;
   isNewArrival?: boolean;
   entrega48hs?: boolean;
-  linea?: "practica" | "premium";
+  linea?: "practica" | "premium" | "ambas";
   productType?: "simple" | "variable";
   attributes?: ProductAttributeSelection[];
   productVariations?: ProductVariationItem[];

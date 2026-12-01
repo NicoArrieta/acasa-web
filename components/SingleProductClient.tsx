@@ -82,8 +82,8 @@ export default function SingleProductClient({ slug: propSlug }: { slug?: string 
         return prev;
       });
 
-      // Sincronizar automáticamente la línea comercial del producto con la barra de navegación
-      if (found.linea) {
+      // Sincronizar automáticamente la línea comercial del producto con la barra de navegación (solo si es exclusiva de una línea)
+      if (found.linea === "practica" || found.linea === "premium") {
         try {
           localStorage.setItem("acasa_line", found.linea);
           window.dispatchEvent(new CustomEvent("acasa_line_changed", { detail: found.linea }));
@@ -129,7 +129,7 @@ export default function SingleProductClient({ slug: propSlug }: { slug?: string 
   }, [slug]);
 
   useEffect(() => {
-    if (product?.linea) {
+    if (product?.linea === "practica" || product?.linea === "premium") {
       try {
         localStorage.setItem("acasa_line", product.linea);
         window.dispatchEvent(new CustomEvent("acasa_line_changed", { detail: product.linea }));
@@ -220,7 +220,15 @@ export default function SingleProductClient({ slug: propSlug }: { slug?: string 
     setTimeout(() => setIsAddedToast(false), 2500);
   };
 
-  const waPhone = getWhatsappNumberForLine(product?.linea, storeSettings);
+  const resolvedWaLine =
+    product?.linea === "practica" || product?.linea === "premium"
+      ? product.linea
+      : typeof window !== "undefined"
+      ? new URLSearchParams(window.location.search).get("linea") ||
+        localStorage.getItem("acasa_line") ||
+        "practica"
+      : "practica";
+  const waPhone = getWhatsappNumberForLine(resolvedWaLine, storeSettings);
   const waUrl = `https://wa.me/${waPhone}?text=${encodeURIComponent(
     `¡Hola! Vi este producto en la web: ${product?.title || ""} (${
       typeof window !== "undefined" ? window.location.href : ""
@@ -351,70 +359,83 @@ export default function SingleProductClient({ slug: propSlug }: { slug?: string 
         <div className="lg:col-span-5 space-y-[2.5vh]">
           {/* Bloque de Precios y Beneficios */}
           <div className="space-y-[1.2vh] pb-[1.5vh] border-b border-gray-100">
-            {/* 1. Precio de Contado / Transferencia (sin fondo, llamativo, encima del precio de lista) */}
-            {transferInfo.enabled && (
-              <div className="flex flex-wrap items-baseline gap-x-[2vw] sm:gap-x-[0.8vw] gap-y-[0.3vh]">
-                <span className="text-[8.5vw] sm:text-[4.2vw] lg:text-[2.5vw] font-extrabold text-[#c25e1a] tracking-tight leading-none">
-                  {formatCurrency(transferPrice)}
+            {finalUnitPrice <= 0 ? (
+              <div className="space-y-[0.5vh]">
+                <span className="text-[7vw] sm:text-[3.5vw] lg:text-[2vw] font-extrabold text-[#c25e1a] tracking-tight leading-none block">
+                  Precio a confirmar
                 </span>
-                <span className="text-[3.4vw] sm:text-[1.4vw] lg:text-[0.92vw] font-bold uppercase tracking-wider text-[#c25e1a]">
-                  {transferInfo.percent}% OFF de contado / transferencia
-                </span>
+                <p className="text-[3.2vw] sm:text-[1.3vw] lg:text-[0.88vw] text-gray-600">
+                  Consultanos por WhatsApp para cotizar esta configuración y plazo de entrega.
+                </p>
               </div>
-            )}
-
-            {/* 2. Precio de Lista */}
-            <div className="flex flex-wrap items-center gap-x-[2vw] sm:gap-x-[0.8vw] gap-y-[0.5vh]">
-              {transferInfo.enabled && (
-                <span className="text-[3.2vw] sm:text-[1.3vw] lg:text-[0.85vw] text-gray-500 font-medium">
-                  Precio de lista:
-                </span>
-              )}
-              <span
-                className={`${
-                  transferInfo.enabled
-                    ? "text-[5vw] sm:text-[2.3vw] lg:text-[1.35vw]"
-                    : "text-[7.5vw] sm:text-[3.8vw] lg:text-[2.2vw]"
-                } font-bold text-gray-900 tracking-tight leading-none`}
-              >
-                {formatCurrency(finalUnitPrice)}
-              </span>
-              {strikePrice && strikePrice > finalUnitPrice && (
-                <>
-                  <span className="text-[3.8vw] sm:text-[1.7vw] lg:text-[1vw] text-gray-400 line-through font-normal leading-none">
-                    {formatCurrency(strikePrice)}
-                  </span>
-                  <span className="inline-flex items-center px-[2vw] sm:px-[0.75vw] py-[0.45vh] sm:py-[0.25vh] rounded-[0.8vw] sm:rounded-[0.35vw] md:rounded-[4px] bg-[#c53030] text-white text-[2.6vw] sm:text-[1vw] lg:text-[0.75vw] font-bold tracking-tight shadow-xs leading-none">
-                    {product.descuentoLeyenda?.trim() ? `${product.descuentoLeyenda.trim()} · ` : ""}
-                    {discountPercent}% off
-                  </span>
-                </>
-              )}
-            </div>
-
-            {/* Cuota destacada (misma que catálogo) + Botón "Ver todas las cuotas" */}
-            {(() => {
-              const activeInstallments = getEffectiveInstallmentsForProduct(product, storeSettings);
-              const featuredInstallment = getFeaturedInstallmentForProduct(product, storeSettings);
-              if (activeInstallments.length === 0 || !featuredInstallment) return null;
-              const featuredCalc = calculateInstallment(finalUnitPrice, featuredInstallment);
-
-              return (
-                <div className="pt-[0.6vh] flex flex-wrap items-center gap-x-[2vw] sm:gap-x-[0.8vw] gap-y-[0.5vh]">
-                  <div className="inline-flex items-center space-x-[1.5vw] sm:space-x-[0.45vw] text-gray-800 text-[3.3vw] sm:text-[1.4vw] lg:text-[0.92vw]">
-                    <CreditCard className="w-[4vw] sm:w-[1.6vw] lg:w-[1vw] h-[4vw] sm:h-[1.6vw] lg:h-[1vw] text-[#c25e1a] flex-shrink-0" />
-                    <span className="font-medium">{featuredCalc.formattedText}</span>
+            ) : (
+              <>
+                {/* 1. Precio de Contado / Transferencia (sin fondo, llamativo, encima del precio de lista) */}
+                {transferInfo.enabled && (
+                  <div className="flex flex-wrap items-baseline gap-x-[2vw] sm:gap-x-[0.8vw] gap-y-[0.3vh]">
+                    <span className="text-[8.5vw] sm:text-[4.2vw] lg:text-[2.5vw] font-extrabold text-[#c25e1a] tracking-tight leading-none">
+                      {formatCurrency(transferPrice)}
+                    </span>
+                    <span className="text-[3.4vw] sm:text-[1.4vw] lg:text-[0.92vw] font-bold uppercase tracking-wider text-[#c25e1a]">
+                      {transferInfo.percent}% OFF de contado / transferencia
+                    </span>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setIsInstallmentsModalOpen(true)}
-                    className="text-[2.9vw] sm:text-[1.2vw] lg:text-[0.82vw] font-bold text-[#c25e1a] hover:text-[#9e460e] underline underline-offset-4 cursor-pointer transition-colors"
+                )}
+
+                {/* 2. Precio de Lista */}
+                <div className="flex flex-wrap items-center gap-x-[2vw] sm:gap-x-[0.8vw] gap-y-[0.5vh]">
+                  {transferInfo.enabled && (
+                    <span className="text-[3.2vw] sm:text-[1.3vw] lg:text-[0.85vw] text-gray-500 font-medium">
+                      Precio de lista:
+                    </span>
+                  )}
+                  <span
+                    className={`${
+                      transferInfo.enabled
+                        ? "text-[5vw] sm:text-[2.3vw] lg:text-[1.35vw]"
+                        : "text-[7.5vw] sm:text-[3.8vw] lg:text-[2.2vw]"
+                    } font-bold text-gray-900 tracking-tight leading-none`}
                   >
-                    Ver más cuotas
-                  </button>
+                    {formatCurrency(finalUnitPrice)}
+                  </span>
+                  {strikePrice && strikePrice > finalUnitPrice && (
+                    <>
+                      <span className="text-[3.8vw] sm:text-[1.7vw] lg:text-[1vw] text-gray-400 line-through font-normal leading-none">
+                        {formatCurrency(strikePrice)}
+                      </span>
+                      <span className="inline-flex items-center px-[2vw] sm:px-[0.75vw] py-[0.45vh] sm:py-[0.25vh] rounded-[0.8vw] sm:rounded-[0.35vw] md:rounded-[4px] bg-[#c53030] text-white text-[2.6vw] sm:text-[1vw] lg:text-[0.75vw] font-bold tracking-tight shadow-xs leading-none">
+                        {product.descuentoLeyenda?.trim() ? `${product.descuentoLeyenda.trim()} · ` : ""}
+                        {discountPercent}% off
+                      </span>
+                    </>
+                  )}
                 </div>
-              );
-            })()}
+
+                {/* Cuota destacada (misma que catálogo) + Botón "Ver más cuotas" */}
+                {(() => {
+                  const activeInstallments = getEffectiveInstallmentsForProduct(product, storeSettings);
+                  const featuredInstallment = getFeaturedInstallmentForProduct(product, storeSettings);
+                  if (activeInstallments.length === 0 || !featuredInstallment) return null;
+                  const featuredCalc = calculateInstallment(finalUnitPrice, featuredInstallment);
+
+                  return (
+                    <div className="pt-[0.6vh] flex flex-wrap items-center gap-x-[2vw] sm:gap-x-[0.8vw] gap-y-[0.5vh]">
+                      <div className="inline-flex items-center space-x-[1.5vw] sm:space-x-[0.45vw] text-gray-800 text-[3.3vw] sm:text-[1.4vw] lg:text-[0.92vw]">
+                        <CreditCard className="w-[4vw] sm:w-[1.6vw] lg:w-[1vw] h-[4vw] sm:h-[1.6vw] lg:h-[1vw] text-[#c25e1a] flex-shrink-0" />
+                        <span className="font-medium">{featuredCalc.formattedText}</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setIsInstallmentsModalOpen(true)}
+                        className="text-[2.9vw] sm:text-[1.2vw] lg:text-[0.82vw] font-bold text-[#c25e1a] hover:text-[#9e460e] underline underline-offset-4 cursor-pointer transition-colors"
+                      >
+                        Ver más cuotas
+                      </button>
+                    </div>
+                  );
+                })()}
+              </>
+            )}
 
             {/* Banner de Entrega en 48 hs */}
             {product.entrega48hs && (
@@ -544,17 +565,31 @@ export default function SingleProductClient({ slug: propSlug }: { slug?: string 
               Descripción
             </h2>
             <div className="text-[3.4vw] sm:text-[1.4vw] lg:text-[0.88vw] text-gray-700 leading-relaxed space-y-[1vh]">
-              {(product.dimensions || product.shortDescription) && (
+              {((product.dimensions &&
+                (product.dimensions.widthCm ||
+                  product.dimensions.heightCm ||
+                  product.dimensions.depthCm)) ||
+                product.shortDescription) && (
                 <ul className="list-disc list-inside space-y-[0.6vh]">
-                  {product.dimensions && (
-                    <li>
-                      <strong className="text-black">Medidas:</strong> {product.dimensions.widthCm}X{product.dimensions.depthCm} cm (Alto: {product.dimensions.heightCm} cm)
-                    </li>
-                  )}
+                  {product.dimensions &&
+                    (product.dimensions.widthCm ||
+                      product.dimensions.heightCm ||
+                      product.dimensions.depthCm) && (
+                      <li>
+                        <strong className="text-black">Medidas:</strong> {product.dimensions.widthCm}X{product.dimensions.depthCm} cm (Alto: {product.dimensions.heightCm} cm)
+                      </li>
+                    )}
                   {product.shortDescription && (
                     <li>{product.shortDescription.replace(/\\r\\n|\\n|\\r/g, " ").trim()}</li>
                   )}
                 </ul>
+              )}
+
+              {matchedVariation?.description && (
+                <div
+                  className="mb-2 text-[3.2vw] sm:text-[1.3vw] lg:text-[0.84vw] text-gray-800 bg-gray-50 border border-gray-200 rounded-md px-3 py-2"
+                  dangerouslySetInnerHTML={{ __html: matchedVariation.description }}
+                />
               )}
 
               {product.description && product.description !== product.shortDescription && (
@@ -586,40 +621,42 @@ export default function SingleProductClient({ slug: propSlug }: { slug?: string 
 
           {/* Formulario de Cantidad y Botón "Añadir al carrito" */}
           <div className="pt-[1.5vh] space-y-[1.8vh]">
-            <div className="flex items-stretch gap-[2vw] sm:gap-[1vw]">
-              {/* Stepper de Cantidad */}
-              <div className="flex items-center border border-gray-300 rounded-[1vw] sm:rounded-[0.3vw] bg-white">
+            {finalUnitPrice > 0 && (
+              <div className="flex items-stretch gap-[2vw] sm:gap-[1vw]">
+                {/* Stepper de Cantidad */}
+                <div className="flex items-center border border-gray-300 rounded-[1vw] sm:rounded-[0.3vw] bg-white">
+                  <button
+                    type="button"
+                    onClick={() => setQuantity(Math.max(1, quantity - 1))}
+                    className="px-[3.5vw] sm:px-[1.4vw] lg:px-[0.9vw] py-[1.4vh] text-gray-600 hover:text-black hover:bg-gray-100 transition-colors"
+                    aria-label="Disminuir cantidad"
+                  >
+                    <Minus className="w-[3.5vw] sm:w-[1.4vw] lg:w-[0.9vw] h-[3.5vw] sm:h-[1.4vw] lg:h-[0.9vw]" />
+                  </button>
+                  <span className="px-[3vw] sm:px-[1.2vw] lg:px-[0.8vw] text-[3.8vw] sm:text-[1.5vw] lg:text-[0.95vw] font-bold text-center min-w-[7vw] sm:min-w-[2.5vw]">
+                    {quantity}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setQuantity(quantity + 1)}
+                    className="px-[3.5vw] sm:px-[1.4vw] lg:px-[0.9vw] py-[1.4vh] text-gray-600 hover:text-black hover:bg-gray-100 transition-colors"
+                    aria-label="Aumentar cantidad"
+                  >
+                    <Plus className="w-[3.5vw] sm:w-[1.4vw] lg:w-[0.9vw] h-[3.5vw] sm:h-[1.4vw] lg:h-[0.9vw]" />
+                  </button>
+                </div>
+
+                {/* Botón Añadir al carrito */}
                 <button
                   type="button"
-                  onClick={() => setQuantity(Math.max(1, quantity - 1))}
-                  className="px-[3.5vw] sm:px-[1.4vw] lg:px-[0.9vw] py-[1.4vh] text-gray-600 hover:text-black hover:bg-gray-100 transition-colors"
-                  aria-label="Disminuir cantidad"
+                  onClick={handleAddToCart}
+                  className="flex-1 bg-black text-white text-[3.4vw] sm:text-[1.4vw] lg:text-[0.85vw] uppercase font-bold tracking-widest py-[1.6vh] px-[4vw] sm:px-[2vw] rounded-[1vw] sm:rounded-[0.3vw] hover:bg-gray-800 transition-all shadow-md hover:shadow-lg flex items-center justify-center space-x-[2vw] sm:space-x-[0.6vw]"
                 >
-                  <Minus className="w-[3.5vw] sm:w-[1.4vw] lg:w-[0.9vw] h-[3.5vw] sm:h-[1.4vw] lg:h-[0.9vw]" />
-                </button>
-                <span className="px-[3vw] sm:px-[1.2vw] lg:px-[0.8vw] text-[3.8vw] sm:text-[1.5vw] lg:text-[0.95vw] font-bold text-center min-w-[7vw] sm:min-w-[2.5vw]">
-                  {quantity}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setQuantity(quantity + 1)}
-                  className="px-[3.5vw] sm:px-[1.4vw] lg:px-[0.9vw] py-[1.4vh] text-gray-600 hover:text-black hover:bg-gray-100 transition-colors"
-                  aria-label="Aumentar cantidad"
-                >
-                  <Plus className="w-[3.5vw] sm:w-[1.4vw] lg:w-[0.9vw] h-[3.5vw] sm:h-[1.4vw] lg:h-[0.9vw]" />
+                  <ShoppingBag className="w-[4.5vw] sm:w-[1.8vw] lg:w-[1.1vw] h-[4.5vw] sm:h-[1.8vw] lg:h-[1.1vw]" />
+                  <span>Añadir al carrito</span>
                 </button>
               </div>
-
-              {/* Botón Añadir al carrito */}
-              <button
-                type="button"
-                onClick={handleAddToCart}
-                className="flex-1 bg-black text-white text-[3.4vw] sm:text-[1.4vw] lg:text-[0.85vw] uppercase font-bold tracking-widest py-[1.6vh] px-[4vw] sm:px-[2vw] rounded-[1vw] sm:rounded-[0.3vw] hover:bg-gray-800 transition-all shadow-md hover:shadow-lg flex items-center justify-center space-x-[2vw] sm:space-x-[0.6vw]"
-              >
-                <ShoppingBag className="w-[4.5vw] sm:w-[1.8vw] lg:w-[1.1vw] h-[4.5vw] sm:h-[1.8vw] lg:h-[1.1vw]" />
-                <span>Añadir al carrito</span>
-              </button>
-            </div>
+            )}
 
             {isAddedToast && (
               <div className="bg-green-50 border border-green-200 text-green-800 text-[3.2vw] sm:text-[1.3vw] lg:text-[0.78vw] px-[3vw] sm:px-[1.2vw] py-[1vh] rounded-[1vw] sm:rounded-[0.3vw] flex items-center space-x-[1.5vw] sm:space-x-[0.5vw]">
@@ -649,17 +686,16 @@ export default function SingleProductClient({ slug: propSlug }: { slug?: string 
 
           {/* Metadatos del Producto (product_meta: SKU y Categorías) */}
           <div className="pt-[2vh] border-t border-gray-100 text-[3.2vw] sm:text-[1.3vw] lg:text-[0.78vw] text-gray-500 space-y-[0.8vh]">
-            {product.sku && (
+            {activeSku && (
               <p>
-                <strong className="text-gray-800">SKU:</strong> {product.sku}
+                <strong className="text-gray-800">SKU:</strong> {activeSku}
               </p>
             )}
             <p>
-              <strong className="text-gray-800">Categories:</strong>{" "}
-              <span className="text-gray-600">
-                {product.category}
-                {product.subcategory ? `, ${product.subcategory}` : ""}
-                , Muebles para el hogar, Living
+              <strong className="text-gray-800">Categoría:</strong>{" "}
+              <span className="text-gray-600 capitalize">
+                {product.category.replace(/-/g, " ")}
+                {product.subcategory ? ` / ${product.subcategory.replace(/-/g, " ")}` : ""}
               </span>
             </p>
           </div>

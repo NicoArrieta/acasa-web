@@ -222,7 +222,7 @@ export function parseProductsJSON(jsonText: string): { products: Product[]; erro
         regularPrice: Number(item.regularPrice ?? item.regular_price ?? item.price ?? 0),
         salePrice: item.salePrice !== undefined && item.salePrice !== null ? Number(item.salePrice) : undefined,
         stock: Number(item.stock ?? 10),
-        linea: item.linea === "premium" ? "premium" : "practica",
+        linea: item.linea === "premium" ? "premium" : item.linea === "ambas" ? "ambas" : "practica",
         productType: item.productType === "variable" ? "variable" : "simple",
         category: item.category || (Array.isArray(item.categories) && item.categories[0]) || "comedor",
         categories: Array.isArray(item.categories) && item.categories.length > 0 ? item.categories : [item.category || "comedor"],
