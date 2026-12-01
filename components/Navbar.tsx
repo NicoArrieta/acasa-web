@@ -247,32 +247,6 @@ export default function Navbar() {
                   Inicio
                 </Link>
 
-                {/* "Productos" link on click, reveals on hover in BOTH headers */}
-                <div
-                  onMouseEnter={handleMouseEnter}
-                  onMouseLeave={handleMouseLeave}
-                  className="py-[1vh]"
-                >
-                  <Link
-                    href={
-                      isCompraFacil
-                        ? "/productos?linea=practica"
-                        : "/productos?linea=premium"
-                    }
-                    onClick={() => setIsMegaMenuOpen(false)}
-                    className={`inline-flex items-center transition-colors font-medium text-[0.9vw] ${
-                      isWhiteHeader
-                        ? "text-black hover:text-[#c25e1a]"
-                        : "text-white hover:text-[#f39200]"
-                    }`}
-                  >
-                    <span>Productos</span>
-                    <span className="ml-[0.3vw] text-[0.65vw]">
-                      {isMegaMenuOpen ? "▲" : "▼"}
-                    </span>
-                  </Link>
-                </div>
-
                 {/* Sucursales Link in BOTH headers (keeps active line header) */}
                 <Link
                   href={
@@ -604,19 +578,6 @@ export default function Navbar() {
                 }`}
               >
                 Inicio
-              </Link>
-              <Link
-                href={
-                  isCompraFacil
-                    ? "/productos?linea=practica"
-                    : "/productos?linea=premium"
-                }
-                onClick={() => setIsMobileMenuOpen(false)}
-                className={`block text-[3.8vw] font-semibold uppercase tracking-wider py-[0.8vh] ${
-                  isWhiteHeader ? "text-[#c25e1a]" : "text-[#f39200]"
-                }`}
-              >
-                Todos los Productos
               </Link>
               <Link
                 href={
