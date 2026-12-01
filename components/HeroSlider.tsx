@@ -2,6 +2,8 @@
 
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import Link from "next/link";
+import { StoreSettings } from "@/lib/types";
+import { getStoredSettings, fetchStoreSettings, getWhatsappNumberForLine } from "@/lib/store";
 import {
   ChevronLeft,
   ChevronRight,
@@ -24,6 +26,17 @@ export default function HeroSlider({ variant }: HeroSliderProps) {
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
   const touchStartXRef = useRef<number | null>(null);
+  const [storeSettings, setStoreSettings] = useState<StoreSettings>(() => getStoredSettings());
+
+  useEffect(() => {
+    setStoreSettings(getStoredSettings());
+    fetchStoreSettings().then((s) => setStoreSettings(s));
+    const handleSettingsUpdate = () => setStoreSettings(getStoredSettings());
+    window.addEventListener("settings_updated", handleSettingsUpdate);
+    return () => window.removeEventListener("settings_updated", handleSettingsUpdate);
+  }, []);
+
+  const practicaWaPhone = getWhatsappNumberForLine("practica", storeSettings);
 
   const totalSlides = 3;
 
@@ -328,7 +341,9 @@ export default function HeroSlider({ variant }: HeroSliderProps) {
                   </p>
                   <div className="pt-[1.5vh] flex flex-col sm:flex-row items-center justify-center md:justify-start gap-[1.5vh] sm:gap-[1vw] anim-hero-up anim-delay-250">
                     <a
-                      href="https://wa.me/5492616843330?text=Hola!%20Quiero%20conocer%20los%20combos%20y%20ofertas%20de%20la%20Línea%20Práctica"
+                      href={`https://wa.me/${practicaWaPhone}?text=${encodeURIComponent(
+                        "Hola! Quiero conocer los combos y ofertas de la Línea Práctica"
+                      )}`}
                       target="_blank"
                       rel="noreferrer"
                       className="w-full sm:w-auto inline-flex items-center justify-center bg-[#25D366] text-black text-[3.6vw] sm:text-[1.4vw] lg:text-[0.82vw] uppercase font-bold tracking-widest px-[6vw] sm:px-[3vw] lg:px-[2vw] py-[1.8vh] rounded-[1vw] sm:rounded-[0.4vw] lg:rounded-[0.2vw] hover:bg-[#20ba59] transition-all duration-300 shadow-xl"

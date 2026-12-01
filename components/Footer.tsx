@@ -1,9 +1,61 @@
-import React from "react";
+"use client";
+
+import React, { useState, useEffect } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { MapPin, Phone, Mail, Instagram, CreditCard, Truck, ShieldCheck } from "lucide-react";
 import WhatsAppIcon from "./WhatsAppIcon";
+import { StoreSettings } from "@/lib/types";
+import { getStoredSettings, fetchStoreSettings, getWhatsappNumberForLine } from "@/lib/store";
 
 export default function Footer() {
+  const pathname = usePathname();
+  const [storeSettings, setStoreSettings] = useState<StoreSettings>(() => getStoredSettings());
+  const [activeLinea, setActiveLinea] = useState<"practica" | "premium" | "general">("general");
+
+  useEffect(() => {
+    const resolveLinea = () => {
+      if (pathname?.startsWith("/compra-facil") || pathname === "/practica") {
+        setActiveLinea("practica");
+      } else if (pathname?.startsWith("/interiorismo") || pathname === "/premium") {
+        setActiveLinea("premium");
+      } else if (typeof window !== "undefined") {
+        const urlParams = new URLSearchParams(window.location.search);
+        const q = urlParams.get("linea");
+        if (q === "practica" || q === "premium") {
+          setActiveLinea(q);
+          return;
+        }
+        const stored = localStorage.getItem("acasa_line");
+        if (stored === "practica" || stored === "premium") {
+          setActiveLinea(stored);
+        } else {
+          setActiveLinea("general");
+        }
+      }
+    };
+
+    resolveLinea();
+    setStoreSettings(getStoredSettings());
+    fetchStoreSettings().then((s) => setStoreSettings(s));
+
+    const handleSettingsUpdate = () => setStoreSettings(getStoredSettings());
+    const handleLineChange = (e: any) => {
+      if (e?.detail === "practica" || e?.detail === "premium") {
+        setActiveLinea(e.detail);
+      }
+    };
+
+    window.addEventListener("settings_updated", handleSettingsUpdate);
+    window.addEventListener("acasa_line_changed", handleLineChange);
+    return () => {
+      window.removeEventListener("settings_updated", handleSettingsUpdate);
+      window.removeEventListener("acasa_line_changed", handleLineChange);
+    };
+  }, [pathname]);
+
+  const activeWaPhone = getWhatsappNumberForLine(activeLinea, storeSettings);
+
   return (
     <footer id="sucursales" className="bg-[#141414] text-gray-300 pt-[6vh] pb-[5vh] border-t border-gray-800 w-full">
       <div className="w-[90%] mx-auto">
@@ -73,7 +125,7 @@ export default function Footer() {
                 <Instagram className="w-[4.5vw] sm:w-[2vw] lg:w-[1.1vw] min-w-[16px] min-h-[16px]" />
               </a>
               <a
-                href="https://wa.me/5492616843330"
+                href={`https://wa.me/${activeWaPhone}`}
                 target="_blank"
                 rel="noreferrer"
                 className="w-[9vw] sm:w-[4vw] lg:w-[2.2vw] h-[9vw] sm:h-[4vw] lg:h-[2.2vw] min-w-[32px] min-h-[32px] rounded-full bg-white/10 flex items-center justify-center hover:bg-[#25D366] hover:text-white transition-all text-white"
@@ -166,13 +218,13 @@ export default function Footer() {
             </h4>
             <div className="space-y-[1.2vh] text-[3vw] sm:text-[1.3vw] lg:text-[0.75vw]">
               <a
-                href="https://wa.me/5492616843330"
+                href={`https://wa.me/${activeWaPhone}`}
                 target="_blank"
                 rel="noreferrer"
                 className="flex items-center hover:text-white transition-colors"
               >
                 <Phone className="w-[3.5vw] sm:w-[1.5vw] lg:w-[0.9vw] mr-[1vw] sm:mr-[0.4vw] text-[#25D366]" />
-                +54 9 261 684-3330
+                +{activeWaPhone}
               </a>
               <div className="flex items-center text-gray-400">
                 <Mail className="w-[3.5vw] sm:w-[1.5vw] lg:w-[0.9vw] mr-[1vw] sm:mr-[0.4vw] text-gray-400" />

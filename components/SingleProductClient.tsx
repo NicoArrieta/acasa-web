@@ -15,6 +15,7 @@ import {
   calculateInstallment,
   getEffectiveTransferDiscount,
   calculateTransferPrice,
+  getWhatsappNumberForLine,
 } from "@/lib/store";
 import { INITIAL_PRODUCTS } from "@/lib/data";
 import { useCart } from "@/context/CartContext";
@@ -219,7 +220,8 @@ export default function SingleProductClient({ slug: propSlug }: { slug?: string 
     setTimeout(() => setIsAddedToast(false), 2500);
   };
 
-  const waUrl = `https://wa.me/5492616843330?text=${encodeURIComponent(
+  const waPhone = getWhatsappNumberForLine(product?.linea, storeSettings);
+  const waUrl = `https://wa.me/${waPhone}?text=${encodeURIComponent(
     `¡Hola! Vi este producto en la web: ${product?.title || ""} (${
       typeof window !== "undefined" ? window.location.href : ""
     })`

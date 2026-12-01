@@ -1,12 +1,26 @@
 "use client";
 
-import React, { Suspense } from "react";
+import React, { Suspense, useState, useEffect } from "react";
 import Link from "next/link";
 import HeroSlider from "@/components/HeroSlider";
 import ProductsCatalog from "@/components/ProductsCatalog";
+import { getStoredSettings, fetchStoreSettings, getWhatsappNumberForLine } from "@/lib/store";
+import { StoreSettings } from "@/lib/types";
 import { ArrowRight, ChevronRight } from "lucide-react";
 
 export default function InteriorismoPage() {
+  const [storeSettings, setStoreSettings] = useState<StoreSettings>(() => getStoredSettings());
+
+  useEffect(() => {
+    setStoreSettings(getStoredSettings());
+    fetchStoreSettings().then((s) => setStoreSettings(s));
+    const handleSettingsUpdate = () => setStoreSettings(getStoredSettings());
+    window.addEventListener("settings_updated", handleSettingsUpdate);
+    return () => window.removeEventListener("settings_updated", handleSettingsUpdate);
+  }, []);
+
+  const premiumWaPhone = getWhatsappNumberForLine("premium", storeSettings);
+
   return (
     <div className="space-y-[4vh] sm:space-y-[6vh] w-full pb-0 mb-0 bg-[#fdfbf9] text-gray-900">
       {/* 1. Hero Slider dinámico de 3 diapositivas */}
@@ -46,7 +60,9 @@ export default function InteriorismoPage() {
                 </div>
                 <div className="flex flex-wrap items-center gap-[1.5vw] sm:gap-[1vw]">
                   <a
-                    href="https://wa.me/5492616843330?text=Hola!%20Quiero%20asesoramiento%20para%20línea%20personalizada%20y%20diseño"
+                    href={`https://wa.me/${premiumWaPhone}?text=${encodeURIComponent(
+                      "Hola! Quiero asesoramiento para línea personalizada y diseño"
+                    )}`}
                     target="_blank"
                     rel="noreferrer"
                     className="inline-flex items-center text-[3.2vw] sm:text-[1.4vw] lg:text-[0.85vw] font-semibold text-black hover:text-[#2d4332] uppercase tracking-wider transition-colors pb-[0.5vh] border-b-2 border-black flex-shrink-0"

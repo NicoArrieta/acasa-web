@@ -1,35 +1,70 @@
 "use client";
 
-import React from "react";
+import React, { useState, useEffect } from "react";
 import WhatsAppIcon from "./WhatsAppIcon";
 import { trackAnalyticsEvent } from "@/lib/supabase";
 import { usePathname } from "next/navigation";
+import { StoreSettings } from "@/lib/types";
+import { getStoredSettings, fetchStoreSettings, getWhatsappNumberForLine } from "@/lib/store";
 
 export default function WhatsAppButton() {
   const pathname = usePathname();
-  const phoneNumber = "5492616843330";
+  const [storeSettings, setStoreSettings] = useState<StoreSettings>(() => getStoredSettings());
+  const [activeLinea, setActiveLinea] = useState<"practica" | "premium" | "general">("general");
+
+  useEffect(() => {
+    const resolveLinea = () => {
+      if (pathname?.startsWith("/compra-facil") || pathname === "/practica") {
+        setActiveLinea("practica");
+      } else if (pathname?.startsWith("/interiorismo") || pathname === "/premium") {
+        setActiveLinea("premium");
+      } else if (typeof window !== "undefined") {
+        const urlParams = new URLSearchParams(window.location.search);
+        const q = urlParams.get("linea");
+        if (q === "practica" || q === "premium") {
+          setActiveLinea(q);
+          return;
+        }
+        const stored = localStorage.getItem("acasa_line");
+        if (stored === "practica" || stored === "premium") {
+          setActiveLinea(stored);
+        } else {
+          setActiveLinea("general");
+        }
+      }
+    };
+
+    resolveLinea();
+    setStoreSettings(getStoredSettings());
+    fetchStoreSettings().then((s) => setStoreSettings(s));
+
+    const handleSettingsUpdate = () => setStoreSettings(getStoredSettings());
+    const handleLineChange = (e: any) => {
+      if (e?.detail === "practica" || e?.detail === "premium") {
+        setActiveLinea(e.detail);
+      }
+    };
+
+    window.addEventListener("settings_updated", handleSettingsUpdate);
+    window.addEventListener("acasa_line_changed", handleLineChange);
+    return () => {
+      window.removeEventListener("settings_updated", handleSettingsUpdate);
+      window.removeEventListener("acasa_line_changed", handleLineChange);
+    };
+  }, [pathname]);
+
+  const phoneNumber = getWhatsappNumberForLine(activeLinea, storeSettings);
   const message = "Hola! Quisiera consultar sobre un producto de Acasa Tienda.";
   const url = `https://wa.me/${phoneNumber}?text=${encodeURIComponent(message)}`;
 
   const handleClick = () => {
-    let linea: "practica" | "premium" | "general" = "general";
-    if (pathname?.startsWith("/compra-facil") || pathname === "/practica") {
-      linea = "practica";
-    } else if (pathname?.startsWith("/interiorismo") || pathname === "/premium") {
-      linea = "premium";
-    } else {
-      const stored = typeof window !== "undefined" ? localStorage.getItem("acasa_line") : null;
-      if (stored === "practica" || stored === "premium") {
-        linea = stored as "practica" | "premium";
-      }
-    }
-
     trackAnalyticsEvent({
       event_type: "whatsapp_click",
-      linea,
+      linea: activeLinea,
       path: pathname || "/",
       metadata: {
         source: "floating_button",
+        phone: phoneNumber,
       },
     });
   };

@@ -1,13 +1,30 @@
 "use client";
 
-import React from "react";
+import React, { useState, useEffect } from "react";
 import { MapPin } from "lucide-react";
 import WhatsAppIcon from "@/components/WhatsAppIcon";
-import { trackAnalyticsEvent } from "@/lib/supabase";
+import { getStoredSettings, fetchStoreSettings, getWhatsappNumberForLine } from "@/lib/store";
+import { StoreSettings } from "@/lib/types";
 
 export default function SucursalesPage() {
-  const whatsappUrl =
-    "https://wa.me/5492616843330?text=Hola%20Acasa!%20estuve%20viendo%20la%20pagina%20web";
+  const [storeSettings, setStoreSettings] = useState<StoreSettings>(() => getStoredSettings());
+
+  useEffect(() => {
+    setStoreSettings(getStoredSettings());
+    fetchStoreSettings().then((s) => setStoreSettings(s));
+    const handleSettingsUpdate = () => setStoreSettings(getStoredSettings());
+    window.addEventListener("settings_updated", handleSettingsUpdate);
+    return () => window.removeEventListener("settings_updated", handleSettingsUpdate);
+  }, []);
+
+  const whatsappCiudadUrl = `https://wa.me/${getWhatsappNumberForLine(
+    "practica",
+    storeSettings
+  )}?text=${encodeURIComponent("Hola Acasa! estuve viendo la pagina web")}`;
+  const whatsappLujanUrl = `https://wa.me/${getWhatsappNumberForLine(
+    "premium",
+    storeSettings
+  )}?text=${encodeURIComponent("Hola Acasa! estuve viendo la pagina web")}`;
 
   return (
     <div className="w-full bg-white py-[5vh] sm:py-[10vh]">
@@ -55,7 +72,7 @@ export default function SucursalesPage() {
 
             <div className="pt-[1vh]">
               <a
-                href={whatsappUrl}
+                href={whatsappCiudadUrl}
                 target="_blank"
                 rel="noreferrer"
                 className="w-full sm:w-auto inline-flex items-center justify-center space-x-[2vw] sm:space-x-[0.6vw] bg-[#25D366] hover:bg-[#20ba59] text-white px-[6vw] sm:px-[3vw] lg:px-[2vw] py-[1.8vh] sm:py-[1.4vh] rounded-[1.5vw] sm:rounded-[0.6vw] lg:rounded-[0.4vw] font-medium text-[3.6vw] sm:text-[1.5vw] lg:text-[0.9vw] transition-all shadow-sm hover:shadow-md"
@@ -90,7 +107,7 @@ export default function SucursalesPage() {
 
             <div className="pt-[1vh]">
               <a
-                href={whatsappUrl}
+                href={whatsappLujanUrl}
                 target="_blank"
                 rel="noreferrer"
                 className="w-full sm:w-auto inline-flex items-center justify-center space-x-[2vw] sm:space-x-[0.6vw] bg-[#25D366] hover:bg-[#20ba59] text-white px-[6vw] sm:px-[3vw] lg:px-[2vw] py-[1.8vh] sm:py-[1.4vh] rounded-[1.5vw] sm:rounded-[0.6vw] lg:rounded-[0.4vw] font-medium text-[3.6vw] sm:text-[1.5vw] lg:text-[0.9vw] transition-all shadow-sm hover:shadow-md"

@@ -8,6 +8,7 @@ import {
   saveStoreSettingsToSupabase,
   calculateInstallment,
   calculateTransferPrice,
+  sanitizeWhatsappPhone,
   formatCurrency,
   getStoredProducts,
   fetchProducts,
@@ -26,10 +27,12 @@ import {
   Sparkles,
   Power,
   Percent,
+  MessageCircle,
+  ExternalLink,
 } from "lucide-react";
 
 export default function SettingsManagerView() {
-  const [settingsTab, setSettingsTab] = useState<"installments" | "transfer">("installments");
+  const [settingsTab, setSettingsTab] = useState<"installments" | "transfer" | "whatsapp">("installments");
   const [settings, setSettings] = useState<StoreSettings>(() => getStoredSettings());
   const [products, setProducts] = useState<Product[]>([]);
   const [applyScope, setApplyScope] = useState<"non_custom" | "all">("non_custom");
@@ -175,6 +178,28 @@ export default function SettingsManagerView() {
     }
   };
 
+  const handleSaveGlobalWhatsapp = async () => {
+    setIsSaving(true);
+    setSaveMessage(null);
+    try {
+      const cleanedSettings: StoreSettings = {
+        ...settings,
+        whatsappPractica: sanitizeWhatsappPhone(settings.whatsappPractica),
+        whatsappPremium: sanitizeWhatsappPhone(settings.whatsappPremium),
+      };
+      setSettings(cleanedSettings);
+      const res = await saveStoreSettingsToSupabase(cleanedSettings, "non_custom", "installments");
+      if (res.success) {
+        setSaveMessage("¡Números de WhatsApp por línea guardados en Supabase con éxito!");
+      } else {
+        setSaveMessage("⚠️ Se guardó localmente pero hubo un error sincronizando con Supabase.");
+      }
+      setTimeout(() => setSaveMessage(null), 5000);
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
   const featuredPlan =
     settings.installments.find((p) => p.isActive && p.isFeaturedCatalog) ||
     settings.installments.find((p) => p.isActive) ||
@@ -247,6 +272,22 @@ export default function SettingsManagerView() {
           >
             <Percent size={15} />
             <span>Descuento Contado / Transferencia</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setSettingsTab("whatsapp");
+              setSaveMessage(null);
+            }}
+            className={`inline-flex items-center space-x-2 px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-wider transition-all cursor-pointer border ${
+              settingsTab === "whatsapp"
+                ? "bg-[#FC7D00] text-white border-[#FC7D00] shadow-xs"
+                : "bg-gray-50 text-gray-600 border-gray-200 hover:bg-gray-100"
+            }`}
+          >
+            <MessageCircle size={15} />
+            <span>WhatsApp por Línea</span>
           </button>
         </div>
       </div>
@@ -771,6 +812,141 @@ export default function SettingsManagerView() {
                   )}
                 </button>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 3: WHATSAPP POR LÍNEA */}
+      {settingsTab === "whatsapp" && (
+        <div className="bg-white rounded-2xl border border-gray-200/80 shadow-xs overflow-hidden">
+          <div className="p-5 sm:p-6 border-b border-gray-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-gray-50/50">
+            <div className="flex items-center space-x-2.5">
+              <MessageCircle size={18} className="text-[#25D366]" />
+              <div>
+                <h3 className="font-heading text-sm font-bold text-gray-900 uppercase tracking-wider">
+                  Números de WhatsApp por Línea Comercial
+                </h3>
+                <p className="text-[11px] text-gray-500">
+                  Configurá el número de destino al que derivan los botones de WhatsApp en cada línea de la tienda y sucursales.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div className="p-5 sm:p-6 space-y-5">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {/* Línea Estándar y Práctica */}
+              <div className="p-5 rounded-2xl border-2 border-orange-200/80 bg-orange-50/20 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold uppercase tracking-wider text-[#c25e1a]">
+                    ⚡ Línea Estándar y Práctica
+                  </span>
+                  <span className="text-[10px] px-2.5 py-0.5 rounded-full bg-orange-100 text-[#c25e1a] font-bold">
+                    Sucursal Ciudad · Mitre
+                  </span>
+                </div>
+
+                <div>
+                  <label className="block text-[10px] font-bold uppercase tracking-wider text-gray-600 mb-1.5">
+                    Número WhatsApp (formato internacional sin +)
+                  </label>
+                  <input
+                    type="text"
+                    value={settings.whatsappPractica || ""}
+                    onChange={(e) =>
+                      setSettings((prev) => ({ ...prev, whatsappPractica: e.target.value }))
+                    }
+                    placeholder="5492616843330"
+                    className="w-full p-3 border border-gray-200 rounded-xl font-mono text-sm font-bold text-gray-900 bg-white outline-none focus:border-[#c25e1a]"
+                  />
+                  <p className="text-[11px] text-gray-500 mt-1.5">
+                    Aplica al botón flotante dentro de Línea Estándar y Práctica, sus productos, slider y Sucursal Ciudad.
+                  </p>
+                </div>
+
+                <div className="pt-1">
+                  <a
+                    href={`https://wa.me/${sanitizeWhatsappPhone(settings.whatsappPractica)}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center space-x-1.5 text-[11px] font-bold text-[#25D366] hover:underline"
+                  >
+                    <span>Probar enlace: wa.me/{sanitizeWhatsappPhone(settings.whatsappPractica)}</span>
+                    <ExternalLink size={12} />
+                  </a>
+                </div>
+              </div>
+
+              {/* Línea Personalizada y Diseño */}
+              <div className="p-5 rounded-2xl border-2 border-emerald-200/80 bg-emerald-50/20 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold uppercase tracking-wider text-[#2d4332]">
+                    ✨ Línea Personalizada y Diseño
+                  </span>
+                  <span className="text-[10px] px-2.5 py-0.5 rounded-full bg-emerald-100 text-[#2d4332] font-bold">
+                    Sucursal Luján · Alma Gardenia
+                  </span>
+                </div>
+
+                <div>
+                  <label className="block text-[10px] font-bold uppercase tracking-wider text-gray-600 mb-1.5">
+                    Número WhatsApp (formato internacional sin +)
+                  </label>
+                  <input
+                    type="text"
+                    value={settings.whatsappPremium || ""}
+                    onChange={(e) =>
+                      setSettings((prev) => ({ ...prev, whatsappPremium: e.target.value }))
+                    }
+                    placeholder="5492616843330"
+                    className="w-full p-3 border border-gray-200 rounded-xl font-mono text-sm font-bold text-gray-900 bg-white outline-none focus:border-[#2d4332]"
+                  />
+                  <p className="text-[11px] text-gray-500 mt-1.5">
+                    Aplica al botón flotante dentro de Línea Personalizada y Diseño, sus productos, asesoramiento y Sucursal Luján.
+                  </p>
+                </div>
+
+                <div className="pt-1">
+                  <a
+                    href={`https://wa.me/${sanitizeWhatsappPhone(settings.whatsappPremium)}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center space-x-1.5 text-[11px] font-bold text-[#25D366] hover:underline"
+                  >
+                    <span>Probar enlace: wa.me/{sanitizeWhatsappPhone(settings.whatsappPremium)}</span>
+                    <ExternalLink size={12} />
+                  </a>
+                </div>
+              </div>
+            </div>
+
+            {saveMessage && (
+              <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold flex items-center space-x-2">
+                <AlertCircle size={16} className="flex-shrink-0" />
+                <span>{saveMessage}</span>
+              </div>
+            )}
+
+            <div className="flex justify-end">
+              <button
+                type="button"
+                disabled={isSaving}
+                onClick={handleSaveGlobalWhatsapp}
+                className="inline-flex items-center justify-center space-x-2 px-6 py-3 rounded-xl bg-[#FC7D00] hover:bg-[#e06e00] text-white text-xs font-bold uppercase tracking-wider shadow-md transition-all cursor-pointer disabled:opacity-60"
+              >
+                {isSaving ? (
+                  <>
+                    <RefreshCw size={15} className="animate-spin" />
+                    <span>Guardando en Supabase...</span>
+                  </>
+                ) : (
+                  <>
+                    <Save size={15} />
+                    <span>Guardar Números de WhatsApp</span>
+                  </>
+                )}
+              </button>
             </div>
           </div>
         </div>

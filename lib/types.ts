@@ -67,6 +67,8 @@ export interface StoreSettings {
   installments: InstallmentPlan[];
   transferDiscountEnabled?: boolean; // Si aplica descuento por transferencia / contado globalmente
   transferDiscountPercent?: number; // % de descuento por transferencia / contado global (ej: 20)
+  whatsappPractica?: string; // Número de WhatsApp para Línea Estándar y Práctica
+  whatsappPremium?: string; // Número de WhatsApp para Línea Personalizada y Diseño
   updatedAt?: string;
 }
 

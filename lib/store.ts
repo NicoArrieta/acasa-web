@@ -24,6 +24,8 @@ const STORAGE_KEYS = {
 export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   transferDiscountEnabled: true,
   transferDiscountPercent: 20,
+  whatsappPractica: "5492616843330",
+  whatsappPremium: "5492616843330",
   installments: [
     {
       id: "inst_3",
@@ -772,6 +774,10 @@ export async function fetchStoreSettings(): Promise<StoreSettings> {
           remote.transferDiscountPercent !== undefined
             ? Number(remote.transferDiscountPercent)
             : DEFAULT_STORE_SETTINGS.transferDiscountPercent,
+        whatsappPractica:
+          remote.whatsappPractica || DEFAULT_STORE_SETTINGS.whatsappPractica,
+        whatsappPremium:
+          remote.whatsappPremium || DEFAULT_STORE_SETTINGS.whatsappPremium,
       };
       memorySettingsCache = normalized;
       if (typeof window !== "undefined") {
@@ -944,4 +950,26 @@ export function getEffectiveTransferDiscount(
  */
 export function calculateTransferPrice(basePrice: number, percent: number): number {
   return Math.round(basePrice * (1 - Math.max(0, Math.min(100, percent)) / 100));
+}
+
+/**
+ * Limpia un número telefónico dejando solo dígitos para enlaces wa.me.
+ */
+export function sanitizeWhatsappPhone(phone?: string): string {
+  const digits = (phone || "").replace(/\D/g, "");
+  return digits || "5492616843330";
+}
+
+/**
+ * Devuelve el número de WhatsApp configurado para la línea comercial indicada.
+ */
+export function getWhatsappNumberForLine(
+  linea: "practica" | "premium" | "general" | string | undefined,
+  settings?: StoreSettings
+): string {
+  const cfg = settings || getStoredSettings();
+  if (linea === "premium") {
+    return sanitizeWhatsappPhone(cfg.whatsappPremium || cfg.whatsappPractica);
+  }
+  return sanitizeWhatsappPhone(cfg.whatsappPractica || cfg.whatsappPremium);
 }
