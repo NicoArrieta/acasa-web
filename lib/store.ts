@@ -240,6 +240,7 @@ export async function fetchProducts(): Promise<Product[]> {
     const allRows: any[] = [];
     let page = 0;
     const pageSize = 1000;
+    let hadError = false;
 
     while (true) {
       const from = page * pageSize;
@@ -252,6 +253,7 @@ export async function fetchProducts(): Promise<Product[]> {
         .range(from, to);
 
       if (error) {
+        hadError = true;
         console.error("Error fetching products from Supabase:", error);
         break;
       }
@@ -261,7 +263,7 @@ export async function fetchProducts(): Promise<Product[]> {
       page++;
     }
 
-    if (allRows.length > 0) {
+    if (!hadError) {
       const mapped = allRows.map(mapSupabaseRowToProduct);
       memoryProductsCache = mapped;
       if (typeof window !== "undefined") {
