@@ -277,16 +277,16 @@ export default function ProductsCatalog({
       {/* Filter and Sort Toolbar */}
       <div className="flex flex-col gap-[2vh] pb-[2vh] border-b border-gray-200">
         {/* Categories Pills - Smooth horizontal swipe on mobile */}
-        <div className="flex items-center space-x-[2vw] sm:space-x-[0.5vw] overflow-x-auto pb-[1vh] scrollbar-none -mx-[5vw] px-[5vw] sm:mx-0 sm:px-0">
+        <div className="flex items-center space-x-[2.2vw] sm:space-x-[0.7vw] overflow-x-auto pb-[1.2vh] scrollbar-none -mx-[5vw] px-[5vw] sm:mx-0 sm:px-0">
           <button
             onClick={() => {
               setSelectedCategory("todas");
               setSelectedSubcategory("");
             }}
-            className={`text-[3.2vw] sm:text-[1.3vw] lg:text-[0.75vw] uppercase tracking-wider px-[3.8vw] sm:px-[2vw] lg:px-[1.1vw] py-[0.9vh] sm:py-[0.7vh] rounded-full whitespace-nowrap transition-all ${
+            className={`text-[3.6vw] sm:text-[1.6vw] lg:text-[0.95vw] font-semibold uppercase tracking-wider px-[4.6vw] sm:px-[2.4vw] lg:px-[1.5vw] py-[1.2vh] sm:py-[1vh] rounded-full whitespace-nowrap transition-all cursor-pointer ${
               selectedCategory === "todas"
-                ? "bg-black text-white font-semibold"
-                : "bg-gray-100 text-gray-700 hover:bg-gray-200"
+                ? "bg-black text-white font-bold shadow-xs"
+                : "bg-gray-100 text-gray-800 hover:bg-gray-200"
             }`}
           >
             Todos
@@ -298,10 +298,10 @@ export default function ProductsCatalog({
                 setSelectedCategory(cat.slug);
                 setSelectedSubcategory("");
               }}
-              className={`text-[3.2vw] sm:text-[1.3vw] lg:text-[0.75vw] uppercase tracking-wider px-[3.8vw] sm:px-[2vw] lg:px-[1.1vw] py-[0.9vh] sm:py-[0.7vh] rounded-full whitespace-nowrap transition-all ${
+              className={`text-[3.6vw] sm:text-[1.6vw] lg:text-[0.95vw] font-semibold uppercase tracking-wider px-[4.6vw] sm:px-[2.4vw] lg:px-[1.5vw] py-[1.2vh] sm:py-[1vh] rounded-full whitespace-nowrap transition-all cursor-pointer ${
                 selectedCategory === cat.slug
-                  ? "bg-black text-white font-semibold"
-                  : "bg-gray-100 text-gray-700 hover:bg-gray-200"
+                  ? "bg-black text-white font-bold shadow-xs"
+                  : "bg-gray-100 text-gray-800 hover:bg-gray-200"
               }`}
             >
               {cat.name}
