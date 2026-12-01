@@ -18,9 +18,9 @@ export default function AnalyticsTracker() {
     lastTrackedRef.current = fullUrl;
 
     let linea: "practica" | "premium" | "general" = "general";
-    if (pathname.startsWith("/compra-facil") || pathname === "/practica") {
+    if (pathname.startsWith("/compra-facil") || pathname.startsWith("/practica")) {
       linea = "practica";
-    } else if (pathname.startsWith("/interiorismo") || pathname === "/premium") {
+    } else if (pathname.startsWith("/interiorismo") || pathname.startsWith("/premium")) {
       linea = "premium";
     } else {
       const qLinea = searchParams?.get("linea");
@@ -45,14 +45,14 @@ export default function AnalyticsTracker() {
     });
 
     // 2. Track line entry if entering home/landing of that line
-    if (pathname === "/compra-facil" || pathname === "/practica") {
+    if (pathname.startsWith("/compra-facil") || pathname.startsWith("/practica")) {
       trackAnalyticsEvent({
         event_type: "line_entry",
         linea: "practica",
         path: pathname,
         metadata: { source: "direct_or_gateway" },
       });
-    } else if (pathname === "/interiorismo" || pathname === "/premium") {
+    } else if (pathname.startsWith("/interiorismo") || pathname.startsWith("/premium")) {
       trackAnalyticsEvent({
         event_type: "line_entry",
         linea: "premium",

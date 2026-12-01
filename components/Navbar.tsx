@@ -24,8 +24,8 @@ export default function Navbar() {
   const searchParams = useSearchParams();
   const isHome = pathname === "/";
 
-  const isCompraFacilRoute = pathname.startsWith("/compra-facil") || pathname === "/practica";
-  const isInteriorismoRoute = pathname.startsWith("/interiorismo") || pathname === "/premium";
+  const isCompraFacilRoute = pathname.startsWith("/compra-facil") || pathname.startsWith("/practica");
+  const isInteriorismoRoute = pathname.startsWith("/interiorismo") || pathname.startsWith("/premium");
 
   const [activeLine, setActiveLine] = useState<"practica" | "premium">("premium");
 

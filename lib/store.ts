@@ -77,12 +77,12 @@ const INITIAL_PRODUCT_SLUGS = new Set(INITIAL_PRODUCTS.map((p) => p.slug));
  * para evitar errores 404 en hosting estático.
  */
 export function getProductHref(slug: string, linea?: string): string {
-  if (!slug) return "/productos";
+  if (!slug) return "/productos/";
   const effectiveLinea = linea === "practica" || linea === "premium" ? linea : undefined;
   if (INITIAL_PRODUCT_SLUGS.has(slug)) {
-    return `/producto/${slug}${effectiveLinea ? `?linea=${effectiveLinea}` : ""}`;
+    return `/producto/${slug}/${effectiveLinea ? `?linea=${effectiveLinea}` : ""}`;
   }
-  return `/producto?slug=${encodeURIComponent(slug)}${effectiveLinea ? `&linea=${effectiveLinea}` : ""}`;
+  return `/producto/?slug=${encodeURIComponent(slug)}${effectiveLinea ? `&linea=${effectiveLinea}` : ""}`;
 }
 
 // =========================================================================

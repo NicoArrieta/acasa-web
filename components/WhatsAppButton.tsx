@@ -14,9 +14,9 @@ export default function WhatsAppButton() {
 
   useEffect(() => {
     const resolveLinea = () => {
-      if (pathname?.startsWith("/compra-facil") || pathname === "/practica") {
+      if (pathname?.startsWith("/compra-facil") || pathname?.startsWith("/practica")) {
         setActiveLinea("practica");
-      } else if (pathname?.startsWith("/interiorismo") || pathname === "/premium") {
+      } else if (pathname?.startsWith("/interiorismo") || pathname?.startsWith("/premium")) {
         setActiveLinea("premium");
       } else if (typeof window !== "undefined") {
         const urlParams = new URLSearchParams(window.location.search);
