@@ -143,9 +143,9 @@ export default function SettingsManagerView() {
     null;
 
   return (
-    <div className="space-y-6 animate-fadeIn">
+    <div className="w-[96%] sm:w-[97%] mx-auto space-y-4 animate-fadeIn">
       {/* Header */}
-      <div className="bg-white p-5 sm:p-6 rounded-2xl border border-gray-200/80 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="bg-white p-4 sm:p-5 rounded-2xl border border-gray-200/80 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center space-x-3.5">
           <div className="w-11 h-11 rounded-2xl bg-orange-50 border border-orange-200/70 text-[#FC7D00] flex items-center justify-center flex-shrink-0">
             <Settings size={22} />
