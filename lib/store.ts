@@ -22,6 +22,8 @@ const STORAGE_KEYS = {
 };
 
 export const DEFAULT_STORE_SETTINGS: StoreSettings = {
+  transferDiscountEnabled: true,
+  transferDiscountPercent: 20,
   installments: [
     {
       id: "inst_3",
@@ -169,6 +171,13 @@ export function mapSupabaseRowToProduct(row: any): Product {
       row.dimensions && Array.isArray((row.dimensions as any).customInstallments)
         ? ((row.dimensions as any).customInstallments as InstallmentPlan[])
         : undefined,
+    customTransferDiscountEnabled: Boolean(
+      row.dimensions && (row.dimensions as any).customTransferDiscountEnabled
+    ),
+    customTransferDiscountPercent:
+      row.dimensions && (row.dimensions as any).customTransferDiscountPercent !== undefined
+        ? Number((row.dimensions as any).customTransferDiscountPercent)
+        : undefined,
     productType: row.product_type || "simple",
     images: Array.isArray(row.images) ? row.images : [],
     variations: Array.isArray(row.variations) ? row.variations : [],
@@ -212,6 +221,10 @@ export function mapProductToSupabaseRow(p: Product): any {
       descuentoLeyenda: p.descuentoLeyenda || undefined,
       customInstallmentsEnabled: Boolean(p.customInstallmentsEnabled),
       customInstallments: p.customInstallmentsEnabled ? p.customInstallments || [] : undefined,
+      customTransferDiscountEnabled: Boolean(p.customTransferDiscountEnabled),
+      customTransferDiscountPercent: p.customTransferDiscountEnabled
+        ? Number(p.customTransferDiscountPercent ?? 0)
+        : undefined,
     },
     updated_at: new Date().toISOString(),
   };
@@ -748,14 +761,26 @@ export async function fetchStoreSettings(): Promise<StoreSettings> {
   try {
     const remote = await readSystemJson<StoreSettings>("settings.json");
     if (remote && Array.isArray(remote.installments)) {
-      memorySettingsCache = remote;
+      const normalized: StoreSettings = {
+        ...DEFAULT_STORE_SETTINGS,
+        ...remote,
+        transferDiscountEnabled:
+          remote.transferDiscountEnabled !== undefined
+            ? Boolean(remote.transferDiscountEnabled)
+            : DEFAULT_STORE_SETTINGS.transferDiscountEnabled,
+        transferDiscountPercent:
+          remote.transferDiscountPercent !== undefined
+            ? Number(remote.transferDiscountPercent)
+            : DEFAULT_STORE_SETTINGS.transferDiscountPercent,
+      };
+      memorySettingsCache = normalized;
       if (typeof window !== "undefined") {
         try {
-          localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(remote));
+          localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(normalized));
         } catch {}
         window.dispatchEvent(new Event("settings_updated"));
       }
-      return remote;
+      return normalized;
     }
   } catch (err) {
     console.error("Failed to fetch store settings from Supabase:", err);
@@ -765,7 +790,10 @@ export async function fetchStoreSettings(): Promise<StoreSettings> {
   if (typeof window !== "undefined") {
     try {
       const item = localStorage.getItem(STORAGE_KEYS.SETTINGS);
-      if (item) return JSON.parse(item) as StoreSettings;
+      if (item) {
+        const parsed = JSON.parse(item) as StoreSettings;
+        return { ...DEFAULT_STORE_SETTINGS, ...parsed };
+      }
     } catch {}
   }
   return DEFAULT_STORE_SETTINGS;
@@ -784,7 +812,10 @@ export function getStoredSettings(): StoreSettings {
 
   try {
     const item = localStorage.getItem(STORAGE_KEYS.SETTINGS);
-    return item ? (JSON.parse(item) as StoreSettings) : DEFAULT_STORE_SETTINGS;
+    if (item) {
+      return { ...DEFAULT_STORE_SETTINGS, ...(JSON.parse(item) as StoreSettings) };
+    }
+    return DEFAULT_STORE_SETTINGS;
   } catch {
     return DEFAULT_STORE_SETTINGS;
   }
@@ -792,9 +823,11 @@ export function getStoredSettings(): StoreSettings {
 
 export async function saveStoreSettingsToSupabase(
   settings: StoreSettings,
-  applyScope: "non_custom" | "all" = "non_custom"
+  applyScope: "non_custom" | "all" = "non_custom",
+  scopeTarget: "installments" | "transfer" = "installments"
 ): Promise<{ success: boolean; clearedCustomCount: number }> {
   const payload: StoreSettings = {
+    ...DEFAULT_STORE_SETTINGS,
     ...settings,
     updatedAt: new Date().toISOString(),
   };
@@ -812,24 +845,35 @@ export async function saveStoreSettingsToSupabase(
   const ok = await writeSystemJson("settings.json", payload);
   let clearedCustomCount = 0;
 
-  // Si se elige aplicar globalmente a TODOS los productos, limpiar cuotas personalizadas individuales
+  // Si se elige aplicar globalmente a TODOS los productos, limpiar configuraciones individuales del módulo guardado
   if (applyScope === "all") {
     try {
       const allProducts = await fetchProducts();
-      const customProducts = allProducts.filter((p) => p.customInstallmentsEnabled);
+      const customProducts =
+        scopeTarget === "transfer"
+          ? allProducts.filter((p) => p.customTransferDiscountEnabled)
+          : allProducts.filter((p) => p.customInstallmentsEnabled);
+
       for (const prod of customProducts) {
-        const cleaned: Product = {
-          ...prod,
-          customInstallmentsEnabled: false,
-          customInstallments: undefined,
-        };
+        const cleaned: Product =
+          scopeTarget === "transfer"
+            ? {
+                ...prod,
+                customTransferDiscountEnabled: false,
+                customTransferDiscountPercent: undefined,
+              }
+            : {
+                ...prod,
+                customInstallmentsEnabled: false,
+                customInstallments: undefined,
+              };
         const res = await saveProductToSupabase(cleaned);
         if (res.success) {
           clearedCustomCount++;
         }
       }
     } catch (err) {
-      console.error("Error resetting custom product installments:", err);
+      console.error("Error resetting custom product settings:", err);
     }
   }
 
@@ -877,4 +921,27 @@ export function calculateInstallment(
   const interestText = plan.hasInterest ? "con interés" : "sin interés";
   const formattedText = `${plan.count} cuotas${fixedText} ${interestText} de ${formatCurrency(perInstallment)}`;
   return { perInstallment, totalAmount, formattedText };
+}
+
+/**
+ * Resuelve el descuento contado / transferencia bancaria efectivo para un producto.
+ */
+export function getEffectiveTransferDiscount(
+  product: Product,
+  globalSettings: StoreSettings
+): { enabled: boolean; percent: number } {
+  if (product.customTransferDiscountEnabled) {
+    const pct = Math.max(0, Math.min(100, Number(product.customTransferDiscountPercent ?? 0)));
+    return { enabled: pct > 0, percent: pct };
+  }
+  const globalEnabled = globalSettings.transferDiscountEnabled !== false;
+  const globalPct = Math.max(0, Math.min(100, Number(globalSettings.transferDiscountPercent ?? 20)));
+  return { enabled: globalEnabled && globalPct > 0, percent: globalPct };
+}
+
+/**
+ * Calcula el precio final abonando de contado / transferencia bancaria.
+ */
+export function calculateTransferPrice(basePrice: number, percent: number): number {
+  return Math.round(basePrice * (1 - Math.max(0, Math.min(100, percent)) / 100));
 }

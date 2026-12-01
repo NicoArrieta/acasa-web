@@ -65,6 +65,8 @@ export interface InstallmentPlan {
 
 export interface StoreSettings {
   installments: InstallmentPlan[];
+  transferDiscountEnabled?: boolean; // Si aplica descuento por transferencia / contado globalmente
+  transferDiscountPercent?: number; // % de descuento por transferencia / contado global (ej: 20)
   updatedAt?: string;
 }
 
@@ -80,6 +82,8 @@ export interface Product {
   descuentoLeyenda?: string;
   customInstallmentsEnabled?: boolean;
   customInstallments?: InstallmentPlan[];
+  customTransferDiscountEnabled?: boolean;
+  customTransferDiscountPercent?: number;
   featured?: boolean;
   isNewArrival?: boolean;
   entrega48hs?: boolean;

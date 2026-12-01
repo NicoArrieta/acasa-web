@@ -10,6 +10,8 @@ import {
   fetchStoreSettings,
   getFeaturedInstallmentForProduct,
   calculateInstallment,
+  getEffectiveTransferDiscount,
+  calculateTransferPrice,
 } from "@/lib/store";
 import { useCart } from "@/context/CartContext";
 import { Check, ChevronLeft, ChevronRight, Zap } from "lucide-react";
@@ -45,9 +47,10 @@ export default function ProductCard({ product }: ProductCardProps) {
     ? calculateInstallment(currentPrice, featuredInstallment)
     : null;
 
-  // 25% discount for bank transfer / cash
-  const transferDiscountPercent = 25;
-  const transferPrice = Math.round(currentPrice * (1 - transferDiscountPercent / 100));
+  // Discount for bank transfer / cash (global or individual product override)
+  const transferInfo = getEffectiveTransferDiscount(product, storeSettings);
+  const transferDiscountPercent = transferInfo.percent;
+  const transferPrice = calculateTransferPrice(currentPrice, transferDiscountPercent);
 
   const handleQuickAdd = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -144,14 +147,16 @@ export default function ProductCard({ product }: ProductCardProps) {
           )}
 
           {/* Transfer Price in warm terracotta/copper */}
-          <div className="pt-[0.4vh] sm:pt-[0.6vh]">
-            <p className="text-[3.6vw] sm:text-[1.8vw] lg:text-[1.15vw] font-bold text-[#c25e1a] tracking-tight">
-              {formatCurrency(transferPrice)}
-            </p>
-            <p className="text-[2.6vw] sm:text-[1.2vw] lg:text-[0.78vw] font-medium text-[#c25e1a] leading-tight mt-[0.2vh]">
-              {transferDiscountPercent}% con transferencia bancaria
-            </p>
-          </div>
+          {transferInfo.enabled && (
+            <div className="pt-[0.4vh] sm:pt-[0.6vh]">
+              <p className="text-[3.6vw] sm:text-[1.8vw] lg:text-[1.15vw] font-bold text-[#c25e1a] tracking-tight">
+                {formatCurrency(transferPrice)}
+              </p>
+              <p className="text-[2.6vw] sm:text-[1.2vw] lg:text-[0.78vw] font-medium text-[#c25e1a] leading-tight mt-[0.2vh]">
+                {transferDiscountPercent}% con transferencia bancaria
+              </p>
+            </div>
+          )}
         </div>
 
         {/* 3. Bottom Actions: "Más info" link and terracotta outline button */}

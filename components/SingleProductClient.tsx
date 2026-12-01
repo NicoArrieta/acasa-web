@@ -13,6 +13,8 @@ import {
   getEffectiveInstallmentsForProduct,
   getFeaturedInstallmentForProduct,
   calculateInstallment,
+  getEffectiveTransferDiscount,
+  calculateTransferPrice,
 } from "@/lib/store";
 import { INITIAL_PRODUCTS } from "@/lib/data";
 import { useCart } from "@/context/CartContext";
@@ -198,7 +200,8 @@ export default function SingleProductClient({ slug: propSlug }: { slug?: string 
       ? Math.round(((strikePrice - finalUnitPrice) / strikePrice) * 100)
       : null;
 
-  const transferPrice = Math.round(finalUnitPrice * 0.8); // 20% OFF transferencia
+  const transferInfo = getEffectiveTransferDiscount(product, storeSettings);
+  const transferPrice = calculateTransferPrice(finalUnitPrice, transferInfo.percent);
   const activeSku = matchedVariation?.sku || product.sku;
   const isOutOfStock = matchedVariation
     ? (!matchedVariation.inStock || (matchedVariation.stock ?? 0) <= 0)
@@ -347,21 +350,31 @@ export default function SingleProductClient({ slug: propSlug }: { slug?: string 
           {/* Bloque de Precios y Beneficios */}
           <div className="space-y-[1.2vh] pb-[1.5vh] border-b border-gray-100">
             {/* 1. Precio de Contado / Transferencia (sin fondo, llamativo, encima del precio de lista) */}
-            <div className="flex flex-wrap items-baseline gap-x-[2vw] sm:gap-x-[0.8vw] gap-y-[0.3vh]">
-              <span className="text-[8.5vw] sm:text-[4.2vw] lg:text-[2.5vw] font-extrabold text-[#c25e1a] tracking-tight leading-none">
-                {formatCurrency(transferPrice)}
-              </span>
-              <span className="text-[3.4vw] sm:text-[1.4vw] lg:text-[0.92vw] font-bold uppercase tracking-wider text-[#c25e1a]">
-                20% OFF de contado / transferencia
-              </span>
-            </div>
+            {transferInfo.enabled && (
+              <div className="flex flex-wrap items-baseline gap-x-[2vw] sm:gap-x-[0.8vw] gap-y-[0.3vh]">
+                <span className="text-[8.5vw] sm:text-[4.2vw] lg:text-[2.5vw] font-extrabold text-[#c25e1a] tracking-tight leading-none">
+                  {formatCurrency(transferPrice)}
+                </span>
+                <span className="text-[3.4vw] sm:text-[1.4vw] lg:text-[0.92vw] font-bold uppercase tracking-wider text-[#c25e1a]">
+                  {transferInfo.percent}% OFF de contado / transferencia
+                </span>
+              </div>
+            )}
 
             {/* 2. Precio de Lista */}
             <div className="flex flex-wrap items-center gap-x-[2vw] sm:gap-x-[0.8vw] gap-y-[0.5vh]">
-              <span className="text-[3.2vw] sm:text-[1.3vw] lg:text-[0.85vw] text-gray-500 font-medium">
-                Precio de lista:
-              </span>
-              <span className="text-[5vw] sm:text-[2.3vw] lg:text-[1.35vw] font-bold text-gray-900 tracking-tight leading-none">
+              {transferInfo.enabled && (
+                <span className="text-[3.2vw] sm:text-[1.3vw] lg:text-[0.85vw] text-gray-500 font-medium">
+                  Precio de lista:
+                </span>
+              )}
+              <span
+                className={`${
+                  transferInfo.enabled
+                    ? "text-[5vw] sm:text-[2.3vw] lg:text-[1.35vw]"
+                    : "text-[7.5vw] sm:text-[3.8vw] lg:text-[2.2vw]"
+                } font-bold text-gray-900 tracking-tight leading-none`}
+              >
                 {formatCurrency(finalUnitPrice)}
               </span>
               {strikePrice && strikePrice > finalUnitPrice && (
@@ -747,9 +760,16 @@ export default function SingleProductClient({ slug: propSlug }: { slug?: string 
             </div>
 
             <div className="px-5 py-3.5 bg-gray-50 border-t border-gray-100 flex items-center justify-between text-xs">
-              <span className="text-gray-500 text-[11px]">
-                Transferencia bancaria 20% OFF: <strong className="text-emerald-700">{formatCurrency(transferPrice)}</strong>
-              </span>
+              {transferInfo.enabled ? (
+                <span className="text-gray-500 text-[11px]">
+                  Contado / transferencia ({transferInfo.percent}% OFF):{" "}
+                  <strong className="text-emerald-700">{formatCurrency(transferPrice)}</strong>
+                </span>
+              ) : (
+                <span className="text-gray-500 text-[11px]">
+                  Precio contado: <strong className="text-gray-900">{formatCurrency(finalUnitPrice)}</strong>
+                </span>
+              )}
               <button
                 type="button"
                 onClick={() => setIsInstallmentsModalOpen(false)}

@@ -1,10 +1,16 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { useCart } from "@/context/CartContext";
-import { formatCurrency, createOrderInSupabase } from "@/lib/store";
-import { Order } from "@/lib/types";
+import {
+  formatCurrency,
+  createOrderInSupabase,
+  getStoredSettings,
+  fetchStoreSettings,
+  getEffectiveTransferDiscount,
+} from "@/lib/store";
+import { Order, StoreSettings } from "@/lib/types";
 import {
   CheckCircle2,
   ArrowLeft,
@@ -28,11 +34,31 @@ export default function CheckoutPage() {
   const [paymentMethod, setPaymentMethod] = useState<"gocuotas" | "credit" | "transfer">("gocuotas");
   const [isSuccess, setIsSuccess] = useState(false);
   const [placedOrder, setPlacedOrder] = useState<Order | null>(null);
+  const [storeSettings, setStoreSettings] = useState<StoreSettings>(() => getStoredSettings());
+
+  useEffect(() => {
+    setStoreSettings(getStoredSettings());
+    fetchStoreSettings().then((s) => setStoreSettings(s));
+    const handleSettingsUpdate = () => setStoreSettings(getStoredSettings());
+    window.addEventListener("settings_updated", handleSettingsUpdate);
+    return () => window.removeEventListener("settings_updated", handleSettingsUpdate);
+  }, []);
 
   const shippingCost =
     shippingMethod === "oca_domicilio" ? 8500 : shippingMethod === "oca_sucursal" ? 6200 : 0;
 
-  const transferDiscount = paymentMethod === "transfer" ? Math.round(subtotal * 0.1) : 0;
+  const computedTransferSavings = cart.reduce((acc, item) => {
+    const tInfo = getEffectiveTransferDiscount(item.product, storeSettings);
+    if (!tInfo.enabled || tInfo.percent <= 0) return acc;
+    const itemUnit =
+      item.variationPrice !== undefined
+        ? item.variationPrice
+        : item.product.salePrice ?? item.product.regularPrice;
+    return acc + Math.round(itemUnit * item.quantity * (tInfo.percent / 100));
+  }, 0);
+
+  const transferBadgePercent = Number(storeSettings.transferDiscountPercent ?? 20);
+  const transferDiscount = paymentMethod === "transfer" ? computedTransferSavings : 0;
   const finalTotal = subtotal + shippingCost - transferDiscount;
 
   const handleSubmitOrder = async (e: React.FormEvent) => {
@@ -65,7 +91,7 @@ export default function CheckoutPage() {
         paymentMethod === "gocuotas"
           ? "GOcuotas (Débito en cuotas)"
           : paymentMethod === "transfer"
-          ? "Transferencia (-10% OFF)"
+          ? `Transferencia (-${transferBadgePercent}% OFF)`
           : "Tarjeta de Crédito",
       items: [...cart],
       subtotal,
@@ -401,9 +427,11 @@ export default function CheckoutPage() {
                   <div>
                     <p className="text-[0.8vw] font-bold text-gray-900 flex items-center">
                       <span>Transferencia Bancaria</span>
-                      <span className="ml-[0.6vw] bg-green-600 text-white text-[0.65vw] px-[0.6vw] py-[0.2vh] rounded-[0.1vw] font-bold">
-                        10% OFF
-                      </span>
+                      {computedTransferSavings > 0 && (
+                        <span className="ml-[0.6vw] bg-green-600 text-white text-[0.65vw] px-[0.6vw] py-[0.2vh] rounded-[0.1vw] font-bold">
+                          Hasta {transferBadgePercent}% OFF
+                        </span>
+                      )}
                     </p>
                     <p className="text-[0.7vw] text-gray-500 mt-[0.2vh]">
                       Recibís los datos bancarios para transferir tras confirmar el pedido.
@@ -465,7 +493,7 @@ export default function CheckoutPage() {
               </div>
               {transferDiscount > 0 && (
                 <div className="flex justify-between text-green-700 font-semibold">
-                  <span>Descuento Transferencia (10%)</span>
+                  <span>Descuento Transferencia / Contado</span>
                   <span>-{formatCurrency(transferDiscount)}</span>
                 </div>
               )}
