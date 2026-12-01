@@ -345,27 +345,36 @@ export default function SingleProductClient({ slug: propSlug }: { slug?: string 
         {/* Columna Derecha: Precios, Variaciones, Descripción, Cantidad y Botones de Compra */}
         <div className="lg:col-span-5 space-y-[2.5vh]">
           {/* Bloque de Precios y Beneficios */}
-          <div className="space-y-[1vh] pb-[1vh] border-b border-gray-100">
-            <div className="flex flex-wrap items-center gap-x-[2vw] sm:gap-x-[1vw] gap-y-[0.6vh]">
-              <span className="text-[7.5vw] sm:text-[3.8vw] lg:text-[2.2vw] font-bold text-gray-900 tracking-tight leading-none">
+          <div className="space-y-[1.2vh] pb-[1.5vh] border-b border-gray-100">
+            {/* 1. Precio de Contado / Transferencia (sin fondo, llamativo, encima del precio de lista) */}
+            <div className="flex flex-wrap items-baseline gap-x-[2vw] sm:gap-x-[0.8vw] gap-y-[0.3vh]">
+              <span className="text-[8.5vw] sm:text-[4.2vw] lg:text-[2.5vw] font-extrabold text-[#c25e1a] tracking-tight leading-none">
+                {formatCurrency(transferPrice)}
+              </span>
+              <span className="text-[3.4vw] sm:text-[1.4vw] lg:text-[0.92vw] font-bold uppercase tracking-wider text-[#c25e1a]">
+                20% OFF de contado / transferencia
+              </span>
+            </div>
+
+            {/* 2. Precio de Lista */}
+            <div className="flex flex-wrap items-center gap-x-[2vw] sm:gap-x-[0.8vw] gap-y-[0.5vh]">
+              <span className="text-[3.2vw] sm:text-[1.3vw] lg:text-[0.85vw] text-gray-500 font-medium">
+                Precio de lista:
+              </span>
+              <span className="text-[5vw] sm:text-[2.3vw] lg:text-[1.35vw] font-bold text-gray-900 tracking-tight leading-none">
                 {formatCurrency(finalUnitPrice)}
               </span>
               {strikePrice && strikePrice > finalUnitPrice && (
                 <>
-                  <span className="text-[4.5vw] sm:text-[2vw] lg:text-[1.2vw] text-gray-400 line-through font-normal leading-none">
+                  <span className="text-[3.8vw] sm:text-[1.7vw] lg:text-[1vw] text-gray-400 line-through font-normal leading-none">
                     {formatCurrency(strikePrice)}
                   </span>
-                  <span className="inline-flex items-center px-[2.2vw] sm:px-[0.8vw] py-[0.5vh] sm:py-[0.3vh] rounded-[0.8vw] sm:rounded-[0.35vw] md:rounded-[4px] bg-[#c53030] text-white text-[2.8vw] sm:text-[1.1vw] lg:text-[0.82vw] font-bold tracking-tight shadow-xs leading-none">
+                  <span className="inline-flex items-center px-[2vw] sm:px-[0.75vw] py-[0.45vh] sm:py-[0.25vh] rounded-[0.8vw] sm:rounded-[0.35vw] md:rounded-[4px] bg-[#c53030] text-white text-[2.6vw] sm:text-[1vw] lg:text-[0.75vw] font-bold tracking-tight shadow-xs leading-none">
                     {product.descuentoLeyenda?.trim() ? `${product.descuentoLeyenda.trim()} · ` : ""}
                     {discountPercent}% off
                   </span>
                 </>
               )}
-            </div>
-
-            {/* Pastilla Transferencia Bancaria 20% OFF */}
-            <div className="inline-flex items-center space-x-[1.5vw] sm:space-x-[0.5vw] bg-[#ecfdf5] border border-[#a7f3d0] text-[#065f46] px-[3vw] sm:px-[1.2vw] py-[0.6vh] rounded-full text-[2.8vw] sm:text-[1.1vw] lg:text-[0.78vw] font-bold uppercase tracking-wider">
-              <span>Transferencia bancaria 20% OFF: {formatCurrency(transferPrice)}</span>
             </div>
 
             {/* Cuota destacada (misma que catálogo) + Botón "Ver todas las cuotas" */}
