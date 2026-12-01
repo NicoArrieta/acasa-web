@@ -395,7 +395,7 @@ export default function SingleProductClient({ slug: propSlug }: { slug?: string 
                     onClick={() => setIsInstallmentsModalOpen(true)}
                     className="text-[2.9vw] sm:text-[1.2vw] lg:text-[0.82vw] font-bold text-[#c25e1a] hover:text-[#9e460e] underline underline-offset-4 cursor-pointer transition-colors"
                   >
-                    Ver todas las cuotas
+                    Ver más cuotas
                   </button>
                 </div>
               );
