@@ -19,13 +19,83 @@ export const DEFAULT_DONWEB_SETTINGS: DonWebFtpSettings = {
   publicUrlPrefix: "https://acasatienda.com.ar/wp-content/uploads/2026/11",
 };
 
+const INITIAL_PRODUCT_SLUGS = new Set(INITIAL_PRODUCTS.map((p) => p.slug));
+
+/**
+ * Devuelve la ruta pública óptima para un producto.
+ * Los productos incluidos en el build estático usan /producto/[slug],
+ * mientras que los creados dinámicamente después del build usan /producto?slug=...
+ * para evitar errores 404 en hosting estático.
+ */
+export function getProductHref(slug: string, linea?: string): string {
+  if (!slug) return "/productos";
+  if (INITIAL_PRODUCT_SLUGS.has(slug)) {
+    return `/producto/${slug}${linea ? `?linea=${linea}` : ""}`;
+  }
+  return `/producto?slug=${encodeURIComponent(slug)}${linea ? `&linea=${linea}` : ""}`;
+}
+
+// =========================================================================
+// Helpers de persistencia JSON en Supabase Storage (bucket "media/system/*")
+// =========================================================================
+async function readSystemJson<T>(fileName: string): Promise<T | null> {
+  try {
+    const { data: pub } = supabase.storage.from("media").getPublicUrl(`system/${fileName}`);
+    if (pub?.publicUrl) {
+      const res = await fetch(`${pub.publicUrl}?t=${Date.now()}`, { cache: "no-store" });
+      if (res.ok) {
+        return (await res.json()) as T;
+      }
+    }
+    const { data, error } = await supabase.storage.from("media").download(`system/${fileName}`);
+    if (!error && data) {
+      const text = await data.text();
+      return JSON.parse(text) as T;
+    }
+  } catch {
+    // El archivo aún no existe o no pudo leerse
+  }
+  return null;
+}
+
+async function writeSystemJson<T>(fileName: string, payload: T): Promise<boolean> {
+  try {
+    const jsonStr = JSON.stringify(payload);
+    const blob = new Blob([jsonStr], { type: "application/json" });
+    const { error } = await supabase.storage
+      .from("media")
+      .upload(`system/${fileName}`, blob, {
+        contentType: "application/json",
+        upsert: true,
+        cacheControl: "0",
+      });
+    if (error) {
+      console.error(`Error syncing system/${fileName} to Supabase:`, error);
+      return false;
+    }
+    return true;
+  } catch (err) {
+    console.error(`Exception syncing system/${fileName} to Supabase:`, err);
+    return false;
+  }
+}
+
+// =========================================================================
+// PRODUCTOS (Tabla `products` en Supabase)
+// =========================================================================
 export function mapSupabaseRowToProduct(row: any): Product {
-  const categories = Array.isArray(row.categories) && row.categories.length > 0 
-    ? row.categories 
-    : (row.category ? [row.category] : []);
-  const subcategories = Array.isArray(row.subcategories) && row.subcategories.length > 0
-    ? row.subcategories
-    : (row.subcategory ? [row.subcategory] : []);
+  const categories =
+    Array.isArray(row.categories) && row.categories.length > 0
+      ? row.categories
+      : row.category
+      ? [row.category]
+      : [];
+  const subcategories =
+    Array.isArray(row.subcategories) && row.subcategories.length > 0
+      ? row.subcategories
+      : row.subcategory
+      ? [row.subcategory]
+      : [];
 
   return {
     id: row.id,
@@ -45,7 +115,10 @@ export function mapSupabaseRowToProduct(row: any): Product {
     featured: Boolean(row.featured),
     isNewArrival: Boolean(row.is_new_arrival),
     entrega48hs: Boolean(row.entrega48hs),
-    descuentoLeyenda: (row.dimensions && (row.dimensions as any).descuentoLeyenda) || (row as any).descuento_leyenda || undefined,
+    descuentoLeyenda:
+      (row.dimensions && (row.dimensions as any).descuentoLeyenda) ||
+      (row as any).descuento_leyenda ||
+      undefined,
     productType: row.product_type || "simple",
     images: Array.isArray(row.images) ? row.images : [],
     variations: Array.isArray(row.variations) ? row.variations : [],
@@ -58,8 +131,9 @@ export function mapSupabaseRowToProduct(row: any): Product {
 }
 
 export function mapProductToSupabaseRow(p: Product): any {
-  const cats = p.categories && p.categories.length > 0 ? p.categories : (p.category ? [p.category] : []);
-  const subcats = p.subcategories && p.subcategories.length > 0 ? p.subcategories : (p.subcategory ? [p.subcategory] : []);
+  const cats = p.categories && p.categories.length > 0 ? p.categories : p.category ? [p.category] : [];
+  const subcats =
+    p.subcategories && p.subcategories.length > 0 ? p.subcategories : p.subcategory ? [p.subcategory] : [];
   return {
     id: p.id,
     slug: p.slug,
@@ -99,7 +173,7 @@ export async function fetchProducts(): Promise<Product[]> {
     const allRows: any[] = [];
     let page = 0;
     const pageSize = 1000;
-    
+
     while (true) {
       const from = page * pageSize;
       const to = from + pageSize - 1;
@@ -107,6 +181,7 @@ export async function fetchProducts(): Promise<Product[]> {
         .from("products")
         .select("*")
         .order("created_at", { ascending: false })
+        .order("id", { ascending: true })
         .range(from, to);
 
       if (error) {
@@ -135,10 +210,7 @@ export async function fetchProducts(): Promise<Product[]> {
 }
 
 export async function fetchProductBySlug(slug: string): Promise<Product | null> {
-  if (memoryProductsCache) {
-    const found = memoryProductsCache.find((p) => p.slug === slug);
-    if (found) return found;
-  }
+  if (!slug) return null;
   try {
     const { data, error } = await supabase
       .from("products")
@@ -161,10 +233,17 @@ export async function fetchProductBySlug(slug: string): Promise<Product | null> 
   } catch (err) {
     console.error("Error fetching single product by slug:", err);
   }
+
+  if (memoryProductsCache) {
+    const found = memoryProductsCache.find((p) => p.slug === slug);
+    if (found) return found;
+  }
   return INITIAL_PRODUCTS.find((p) => p.slug === slug) || null;
 }
 
-export async function saveProductToSupabase(product: Product): Promise<{ success: boolean; data?: Product; error?: any }> {
+export async function saveProductToSupabase(
+  product: Product
+): Promise<{ success: boolean; data?: Product; error?: any }> {
   try {
     const row = mapProductToSupabaseRow(product);
     const { data, error } = await supabase
@@ -228,7 +307,6 @@ export function getStoredProducts(): Product[] {
   if (memoryProductsCache) return memoryProductsCache;
   if (typeof window === "undefined") return INITIAL_PRODUCTS;
 
-  // Trigger background fetch if not already in progress
   if (!isFetchingFromSupabase) {
     isFetchingFromSupabase = true;
     fetchProducts().finally(() => {
@@ -245,13 +323,75 @@ export function saveStoredProducts(products: Product[]): void {
   try {
     window.dispatchEvent(new Event("products_updated"));
     localStorage.setItem(STORAGE_KEYS.PRODUCTS, JSON.stringify(products.slice(0, 100)));
-  } catch (err) {
+  } catch {
     // ignore quota errors gracefully
   }
 }
 
+// =========================================================================
+// PEDIDOS (Supabase Storage `system/orders.json` + Cache)
+// =========================================================================
+let memoryOrdersCache: Order[] | null = null;
+let isFetchingOrders = false;
+
+export async function fetchOrders(): Promise<Order[]> {
+  try {
+    const remote = await readSystemJson<Order[]>("orders.json");
+    if (Array.isArray(remote)) {
+      memoryOrdersCache = remote;
+      if (typeof window !== "undefined") {
+        try {
+          localStorage.setItem(STORAGE_KEYS.ORDERS, JSON.stringify(remote));
+        } catch {}
+        window.dispatchEvent(new Event("orders_updated"));
+      }
+      return remote;
+    }
+  } catch (err) {
+    console.error("Failed to fetch orders from Supabase:", err);
+  }
+
+  if (memoryOrdersCache) return memoryOrdersCache;
+  if (typeof window !== "undefined") {
+    try {
+      const item = localStorage.getItem(STORAGE_KEYS.ORDERS);
+      if (item) return JSON.parse(item);
+    } catch {}
+  }
+  return INITIAL_ORDERS;
+}
+
+export async function saveOrdersToSupabase(orders: Order[]): Promise<boolean> {
+  memoryOrdersCache = orders;
+  if (typeof window !== "undefined") {
+    try {
+      localStorage.setItem(STORAGE_KEYS.ORDERS, JSON.stringify(orders));
+      window.dispatchEvent(new Event("orders_updated"));
+    } catch (err) {
+      console.error("Error saving orders locally:", err);
+    }
+  }
+  return writeSystemJson("orders.json", orders);
+}
+
+export async function createOrderInSupabase(newOrder: Order): Promise<boolean> {
+  const remote = await readSystemJson<Order[]>("orders.json");
+  const current = Array.isArray(remote) ? remote : getStoredOrders();
+  const updated = [newOrder, ...current.filter((o) => o.id !== newOrder.id)];
+  return saveOrdersToSupabase(updated);
+}
+
 export function getStoredOrders(): Order[] {
+  if (memoryOrdersCache) return memoryOrdersCache;
   if (typeof window === "undefined") return INITIAL_ORDERS;
+
+  if (!isFetchingOrders) {
+    isFetchingOrders = true;
+    fetchOrders().finally(() => {
+      isFetchingOrders = false;
+    });
+  }
+
   try {
     const item = localStorage.getItem(STORAGE_KEYS.ORDERS);
     return item ? JSON.parse(item) : INITIAL_ORDERS;
@@ -261,16 +401,53 @@ export function getStoredOrders(): Order[] {
 }
 
 export function saveStoredOrders(orders: Order[]): void {
-  if (typeof window === "undefined") return;
-  try {
-    localStorage.setItem(STORAGE_KEYS.ORDERS, JSON.stringify(orders));
-    window.dispatchEvent(new Event("orders_updated"));
-  } catch (err) {
-    console.error("Error saving orders:", err);
-  }
+  void saveOrdersToSupabase(orders);
 }
 
-export function getStoredDonWebConfig(): DonWebFtpSettings {
+// =========================================================================
+// CONFIGURACIÓN DONWEB FTP (Supabase Storage `system/donweb-config.json` + Cache)
+// =========================================================================
+let memoryDonWebCache: DonWebFtpSettings | null = null;
+let isFetchingDonWeb = false;
+
+export async function fetchDonWebConfig(): Promise<DonWebFtpSettings> {
+  let localPassword: string | undefined;
+  if (typeof window !== "undefined") {
+    try {
+      const localRaw = localStorage.getItem(STORAGE_KEYS.DONWEB);
+      if (localRaw) {
+        const parsed = JSON.parse(localRaw) as DonWebFtpSettings;
+        localPassword = parsed.password;
+      }
+    } catch {}
+  }
+
+  try {
+    const remote = await readSystemJson<Omit<DonWebFtpSettings, "password">>("donweb-config.json");
+    if (remote && remote.host) {
+      const merged: DonWebFtpSettings = {
+        ...DEFAULT_DONWEB_SETTINGS,
+        ...remote,
+        ...(localPassword ? { password: localPassword } : {}),
+      };
+      memoryDonWebCache = merged;
+      if (typeof window !== "undefined") {
+        try {
+          localStorage.setItem(STORAGE_KEYS.DONWEB, JSON.stringify(merged));
+        } catch {}
+        window.dispatchEvent(new Event("donweb_updated"));
+      }
+      return merged;
+    }
+  } catch (err) {
+    console.error("Failed to fetch DonWeb config from Supabase:", err);
+  }
+
+  return getStoredDonWebConfigSync();
+}
+
+function getStoredDonWebConfigSync(): DonWebFtpSettings {
+  if (memoryDonWebCache) return memoryDonWebCache;
   if (typeof window === "undefined") return DEFAULT_DONWEB_SETTINGS;
   try {
     const item = localStorage.getItem(STORAGE_KEYS.DONWEB);
@@ -280,48 +457,107 @@ export function getStoredDonWebConfig(): DonWebFtpSettings {
   }
 }
 
-export function saveStoredDonWebConfig(cfg: DonWebFtpSettings): void {
-  if (typeof window === "undefined") return;
-  try {
-    localStorage.setItem(STORAGE_KEYS.DONWEB, JSON.stringify(cfg));
-  } catch (err) {
-    console.error("Error saving DonWeb config:", err);
+export function getStoredDonWebConfig(): DonWebFtpSettings {
+  if (typeof window !== "undefined" && !isFetchingDonWeb) {
+    isFetchingDonWeb = true;
+    fetchDonWebConfig().finally(() => {
+      isFetchingDonWeb = false;
+    });
   }
+  return getStoredDonWebConfigSync();
 }
 
+export async function saveDonWebConfigToSupabase(cfg: DonWebFtpSettings): Promise<boolean> {
+  memoryDonWebCache = cfg;
+  if (typeof window !== "undefined") {
+    try {
+      localStorage.setItem(STORAGE_KEYS.DONWEB, JSON.stringify(cfg));
+      window.dispatchEvent(new Event("donweb_updated"));
+    } catch (err) {
+      console.error("Error saving DonWeb config:", err);
+    }
+  }
+  // Excluir contraseña del archivo público por seguridad
+  const { password: _omit, ...publicConfig } = cfg;
+  return writeSystemJson("donweb-config.json", publicConfig);
+}
+
+export function saveStoredDonWebConfig(cfg: DonWebFtpSettings): void {
+  void saveDonWebConfigToSupabase(cfg);
+}
+
+// =========================================================================
+// CATEGORÍAS Y SUBCATEGORÍAS (Supabase Storage `system/categories.json` + Cache)
+// =========================================================================
+let memoryCategoriesCache: Category[] | null = null;
+let isFetchingCategories = false;
+
+export async function fetchCategories(): Promise<Category[]> {
+  try {
+    const remote = await readSystemJson<Category[]>("categories.json");
+    if (Array.isArray(remote)) {
+      memoryCategoriesCache = remote;
+      if (typeof window !== "undefined") {
+        try {
+          localStorage.setItem(STORAGE_KEYS.CATEGORIES, JSON.stringify(remote));
+        } catch {}
+        window.dispatchEvent(new Event("categories_updated"));
+      }
+      return remote;
+    }
+  } catch (err) {
+    console.error("Failed to fetch categories from Supabase:", err);
+  }
+
+  if (memoryCategoriesCache) return memoryCategoriesCache;
+  if (typeof window !== "undefined") {
+    try {
+      const item = localStorage.getItem(STORAGE_KEYS.CATEGORIES);
+      if (item) return JSON.parse(item);
+    } catch {}
+  }
+  return CATEGORIES;
+}
+
+export async function saveCategoriesToSupabase(categories: Category[]): Promise<boolean> {
+  memoryCategoriesCache = categories;
+  if (typeof window !== "undefined") {
+    try {
+      localStorage.setItem(STORAGE_KEYS.CATEGORIES, JSON.stringify(categories));
+      window.dispatchEvent(new Event("categories_updated"));
+    } catch (err) {
+      console.error("Error saving categories locally:", err);
+    }
+  }
+  return writeSystemJson("categories.json", categories);
+}
 
 export function getStoredCategories(): Category[] {
+  if (memoryCategoriesCache) return memoryCategoriesCache;
   if (typeof window === "undefined") return CATEGORIES;
+
+  if (!isFetchingCategories) {
+    isFetchingCategories = true;
+    fetchCategories().finally(() => {
+      isFetchingCategories = false;
+    });
+  }
+
   try {
     const item = localStorage.getItem(STORAGE_KEYS.CATEGORIES);
-    if (!item) {
-      saveStoredCategories(CATEGORIES);
-      return CATEGORIES;
-    }
-    const stored = JSON.parse(item) as Category[];
-    const storedSlugs = new Set(stored.map((c) => c.slug));
-    const missing = CATEGORIES.filter((c) => !storedSlugs.has(c.slug));
-    if (missing.length > 0) {
-      const merged = [...stored, ...missing];
-      saveStoredCategories(merged);
-      return merged;
-    }
-    return stored;
+    return item ? (JSON.parse(item) as Category[]) : CATEGORIES;
   } catch {
     return CATEGORIES;
   }
 }
 
 export function saveStoredCategories(categories: Category[]): void {
-  if (typeof window === "undefined") return;
-  try {
-    localStorage.setItem(STORAGE_KEYS.CATEGORIES, JSON.stringify(categories));
-    window.dispatchEvent(new Event("categories_updated"));
-  } catch (err) {
-    console.error("Error saving categories:", err);
-  }
+  void saveCategoriesToSupabase(categories);
 }
 
+// =========================================================================
+// UTILIDADES Y BIBLIOTECA DE MEDIOS LOCAL
+// =========================================================================
 export function formatCurrency(amount: number): string {
   return new Intl.NumberFormat("es-AR", {
     style: "currency",
@@ -332,21 +568,20 @@ export function formatCurrency(amount: number): string {
 
 export function getInitialMediaItems(): MediaItem[] {
   const map = new Map<string, MediaItem>();
-  
-  // Extract images from INITIAL_PRODUCTS
+
   INITIAL_PRODUCTS.forEach((prod) => {
     prod.images.forEach((img, idx) => {
       if (img && !map.has(img)) {
-        const fileName = img.split('/').pop() || `${prod.slug}-${idx + 1}.webp`;
+        const fileName = img.split("/").pop() || `${prod.slug}-${idx + 1}.webp`;
         map.set(img, {
-          id: `med_${Math.abs(img.split('').reduce((a, b) => ((a << 5) - a) + b.charCodeAt(0), 0))}`,
+          id: `med_${Math.abs(img.split("").reduce((a, b) => (a << 5) - a + b.charCodeAt(0), 0))}`,
           name: fileName,
           alt: `${prod.title} - Vista ${idx + 1}`,
           url: img,
           sizeBytes: 125000,
           width: 1200,
           height: 1200,
-          mimeType: 'image/webp',
+          mimeType: "image/webp",
           createdAt: prod.createdAt || new Date().toISOString(),
           updatedAt: prod.updatedAt || new Date().toISOString(),
         });
@@ -366,8 +601,7 @@ export function getStoredMedia(): MediaItem[] {
       saveStoredMedia(initial);
       return initial;
     }
-    const stored = JSON.parse(item) as MediaItem[];
-    return stored;
+    return JSON.parse(item) as MediaItem[];
   } catch {
     return getInitialMediaItems();
   }
@@ -383,34 +617,71 @@ export function saveStoredMedia(items: MediaItem[]): void {
   }
 }
 
+// =========================================================================
+// ATRIBUTOS GLOBALES (Supabase Storage `system/attributes.json` + Cache)
+// =========================================================================
+let memoryAttributesCache: GlobalAttribute[] | null = null;
+let isFetchingAttributes = false;
+
+export async function fetchAttributes(): Promise<GlobalAttribute[]> {
+  try {
+    const remote = await readSystemJson<GlobalAttribute[]>("attributes.json");
+    if (Array.isArray(remote)) {
+      memoryAttributesCache = remote;
+      if (typeof window !== "undefined") {
+        try {
+          localStorage.setItem(STORAGE_KEYS.ATTRIBUTES, JSON.stringify(remote));
+        } catch {}
+        window.dispatchEvent(new Event("attributes_updated"));
+      }
+      return remote;
+    }
+  } catch (err) {
+    console.error("Failed to fetch attributes from Supabase:", err);
+  }
+
+  if (memoryAttributesCache) return memoryAttributesCache;
+  if (typeof window !== "undefined") {
+    try {
+      const item = localStorage.getItem(STORAGE_KEYS.ATTRIBUTES);
+      if (item) return JSON.parse(item);
+    } catch {}
+  }
+  return INITIAL_ATTRIBUTES;
+}
+
+export async function saveAttributesToSupabase(attributes: GlobalAttribute[]): Promise<boolean> {
+  memoryAttributesCache = attributes;
+  if (typeof window !== "undefined") {
+    try {
+      localStorage.setItem(STORAGE_KEYS.ATTRIBUTES, JSON.stringify(attributes));
+      window.dispatchEvent(new Event("attributes_updated"));
+    } catch (err) {
+      console.error("Error saving attributes locally:", err);
+    }
+  }
+  return writeSystemJson("attributes.json", attributes);
+}
+
 export function getStoredAttributes(): GlobalAttribute[] {
+  if (memoryAttributesCache) return memoryAttributesCache;
   if (typeof window === "undefined") return INITIAL_ATTRIBUTES;
+
+  if (!isFetchingAttributes) {
+    isFetchingAttributes = true;
+    fetchAttributes().finally(() => {
+      isFetchingAttributes = false;
+    });
+  }
+
   try {
     const item = localStorage.getItem(STORAGE_KEYS.ATTRIBUTES);
-    if (!item) {
-      saveStoredAttributes(INITIAL_ATTRIBUTES);
-      return INITIAL_ATTRIBUTES;
-    }
-    const stored = JSON.parse(item) as GlobalAttribute[];
-    const storedSlugs = new Set(stored.map((a) => a.slug));
-    const missing = INITIAL_ATTRIBUTES.filter((a) => !storedSlugs.has(a.slug));
-    if (missing.length > 0) {
-      const merged = [...stored, ...missing];
-      saveStoredAttributes(merged);
-      return merged;
-    }
-    return stored;
+    return item ? (JSON.parse(item) as GlobalAttribute[]) : INITIAL_ATTRIBUTES;
   } catch {
     return INITIAL_ATTRIBUTES;
   }
 }
 
 export function saveStoredAttributes(attributes: GlobalAttribute[]): void {
-  if (typeof window === "undefined") return;
-  try {
-    localStorage.setItem(STORAGE_KEYS.ATTRIBUTES, JSON.stringify(attributes));
-    window.dispatchEvent(new Event("attributes_updated"));
-  } catch (err) {
-    console.error("Error saving attributes:", err);
-  }
+  void saveAttributesToSupabase(attributes);
 }

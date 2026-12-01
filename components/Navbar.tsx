@@ -5,7 +5,8 @@ import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useCart } from "@/context/CartContext";
 import { CATEGORIES } from "@/lib/data";
-import { getStoredProducts, fetchProductBySlug } from "@/lib/store";
+import { Category } from "@/lib/types";
+import { getStoredProducts, fetchProductBySlug, getStoredCategories, fetchCategories } from "@/lib/store";
 import {
   ShoppingBag,
   Search,
@@ -70,9 +71,12 @@ export default function Navbar() {
         return;
       }
 
-      // Si estamos en la ficha de un producto (/producto/[slug]), detectar la línea del producto
-      if (pathname.startsWith("/producto/")) {
-        const slug = pathname.replace(/^\/producto\//, "").split("/")[0].split("?")[0];
+      // Si estamos en la ficha de un producto (/producto/[slug] o /producto?slug=...), detectar la línea del producto
+      if (pathname.startsWith("/producto")) {
+        const slugFromPath = pathname.startsWith("/producto/")
+          ? pathname.replace(/^\/producto\//, "").split("/")[0].split("?")[0]
+          : "";
+        const slug = slugFromPath || searchParams?.get("slug") || "";
         if (slug) {
           const prods = getStoredProducts();
           const found = prods.find((p) => p.slug === slug);
@@ -113,7 +117,18 @@ export default function Navbar() {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [expandedCategory, setExpandedCategory] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
+  const [categories, setCategories] = useState<Category[]>(CATEGORIES);
   const closeTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+
+  useEffect(() => {
+    setCategories(getStoredCategories());
+    fetchCategories().then((live) => {
+      if (live && live.length > 0) setCategories(live);
+    });
+    const handleCatUpdate = () => setCategories(getStoredCategories());
+    window.addEventListener("categories_updated", handleCatUpdate);
+    return () => window.removeEventListener("categories_updated", handleCatUpdate);
+  }, []);
 
   useEffect(() => {
     if (!isHome) {
@@ -414,7 +429,7 @@ export default function Navbar() {
           >
             <div className="w-[90%] mx-auto py-[3.5vh]">
               <div className="grid grid-cols-7 gap-[2vw]">
-                {CATEGORIES.map((category) => (
+                {categories.map((category) => (
                   <div key={category.id} className="space-y-[1.2vh]">
                     <Link
                       href={
@@ -656,7 +671,7 @@ export default function Navbar() {
               >
                 CATEGORÍAS DE PRODUCTOS
               </span>
-              {CATEGORIES.map((cat) => {
+              {categories.map((cat) => {
                 const isExpanded = expandedCategory === cat.slug;
                 const hasSubs = cat.subcategories && cat.subcategories.length > 0;
                 return (

@@ -2,7 +2,13 @@
 
 import React, { useState, useEffect } from "react";
 import { GlobalAttribute, AttributeTerm, Product } from "@/lib/types";
-import { getStoredAttributes, saveStoredAttributes, getStoredProducts } from "@/lib/store";
+import {
+  getStoredAttributes,
+  fetchAttributes,
+  saveAttributesToSupabase,
+  getStoredProducts,
+  fetchProducts,
+} from "@/lib/store";
 import {
   SlidersHorizontal,
   Plus,
@@ -30,6 +36,8 @@ export default function AttributesManagerView() {
 
   useEffect(() => {
     loadData();
+    fetchAttributes().then((attrs) => setAttributes(attrs));
+    fetchProducts().then((prods) => setProducts(prods));
     const handleUpdate = () => loadData();
     window.addEventListener("attributes_updated", handleUpdate);
     window.addEventListener("products_updated", handleUpdate);
@@ -112,7 +120,7 @@ export default function AttributesManagerView() {
     });
   };
 
-  const handleSaveAttribute = (e: React.FormEvent) => {
+  const handleSaveAttribute = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingAttr || !editingAttr.name?.trim()) return;
 
@@ -143,12 +151,12 @@ export default function AttributesManagerView() {
       updated = [...attributes, finalAttr];
     }
 
-    saveStoredAttributes(updated);
     setAttributes(updated);
+    await saveAttributesToSupabase(updated);
     setEditingAttr(null);
   };
 
-  const handleDeleteAttribute = (attr: GlobalAttribute) => {
+  const handleDeleteAttribute = async (attr: GlobalAttribute) => {
     const count = getProductCountForAttribute(attr.name);
     const confirm = window.confirm(
       `¿Estás seguro de eliminar el atributo "${attr.name}"? ${
@@ -158,8 +166,8 @@ export default function AttributesManagerView() {
     if (!confirm) return;
 
     const filtered = attributes.filter((a) => a.slug !== attr.slug && a.id !== attr.id);
-    saveStoredAttributes(filtered);
     setAttributes(filtered);
+    await saveAttributesToSupabase(filtered);
   };
 
   const filteredAttributes = attributes.filter(

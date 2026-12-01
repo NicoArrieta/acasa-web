@@ -2,9 +2,9 @@
 
 import React, { useState, useEffect, useMemo } from "react";
 import { useSearchParams } from "next/navigation";
-import { getStoredProducts, formatCurrency, fetchProducts } from "@/lib/store";
+import { getStoredProducts, formatCurrency, fetchProducts, getStoredCategories, fetchCategories } from "@/lib/store";
 import { CATEGORIES } from "@/lib/data";
-import { Product } from "@/lib/types";
+import { Product, Category } from "@/lib/types";
 import ProductCard from "@/components/ProductCard";
 import PriceRangeFilter from "@/components/PriceRangeFilter";
 import { Search, RotateCcw, Zap, ChevronLeft, ChevronRight } from "lucide-react";
@@ -46,6 +46,7 @@ export default function ProductsCatalog({
   const maxParam = searchParams.get("max");
 
   const [products, setProducts] = useState<Product[]>([]);
+  const [categories, setCategories] = useState<Category[]>(CATEGORIES);
   const [selectedCategory, setSelectedCategory] = useState<string>(categoryParam);
   const [selectedSubcategory, setSelectedSubcategory] = useState<string>(subcategoryParam);
   const [selectedLinea, setSelectedLinea] = useState<string>(lineaParam);
@@ -70,6 +71,21 @@ export default function ProductsCatalog({
     return () => window.removeEventListener("products_updated", handleUpdate);
   }, []);
 
+  // Load categories from store / Supabase
+  useEffect(() => {
+    setCategories(getStoredCategories());
+    fetchCategories().then((live) => {
+      if (live && live.length > 0) {
+        setCategories(live);
+      }
+    });
+    const handleCatUpdate = () => {
+      setCategories(getStoredCategories());
+    };
+    window.addEventListener("categories_updated", handleCatUpdate);
+    return () => window.removeEventListener("categories_updated", handleCatUpdate);
+  }, []);
+
   // Sync URL parameters
   useEffect(() => {
     if (categoryParam) setSelectedCategory(categoryParam);
@@ -78,7 +94,7 @@ export default function ProductsCatalog({
     if (lineaParam) setSelectedLinea(lineaParam);
   }, [categoryParam, subcategoryParam, queryParam, lineaParam]);
 
-  const activeCategoryObj = CATEGORIES.find((c) => c.slug === selectedCategory);
+  const activeCategoryObj = categories.find((c) => c.slug === selectedCategory);
 
   // Compute overall min and max price bounds across catalog products
   const { minBound, maxBound } = useMemo(() => {
@@ -275,7 +291,7 @@ export default function ProductsCatalog({
           >
             Todos
           </button>
-          {CATEGORIES.map((cat) => (
+          {categories.map((cat) => (
             <button
               key={cat.id}
               onClick={() => {

@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { useCart } from "@/context/CartContext";
-import { formatCurrency, getStoredOrders, saveStoredOrders } from "@/lib/store";
+import { formatCurrency, createOrderInSupabase } from "@/lib/store";
 import { Order } from "@/lib/types";
 import {
   CheckCircle2,
@@ -35,7 +35,7 @@ export default function CheckoutPage() {
   const transferDiscount = paymentMethod === "transfer" ? Math.round(subtotal * 0.1) : 0;
   const finalTotal = subtotal + shippingCost - transferDiscount;
 
-  const handleSubmitOrder = (e: React.FormEvent) => {
+  const handleSubmitOrder = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formData.name || !formData.email || !formData.phone) {
       alert("Por favor completa tus datos de contacto.");
@@ -74,8 +74,7 @@ export default function CheckoutPage() {
       createdAt: new Date().toLocaleString("es-AR"),
     };
 
-    const existing = getStoredOrders();
-    saveStoredOrders([newOrder, ...existing]);
+    await createOrderInSupabase(newOrder);
 
     setPlacedOrder(newOrder);
     setIsSuccess(true);

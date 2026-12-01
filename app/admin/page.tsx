@@ -18,18 +18,26 @@ import ProductVariationsManager from "@/components/ProductVariationsManager";
 import MediaPickerModal from "@/components/MediaPickerModal";
 import ProductImportExportModal from "@/components/ProductImportExportModal";
 import WordPressEditor from "@/components/WordPressEditor";
-import { uploadMediaItem } from "@/lib/media";
-import { getStoredMedia, getStoredCategories, saveStoredCategories, getStoredAttributes, saveStoredAttributes } from "@/lib/store";
+import { uploadMediaItem, getMediaLibrary } from "@/lib/media";
 import {
+  getStoredMedia,
+  getStoredCategories,
+  fetchCategories,
+  getStoredAttributes,
+  fetchAttributes,
   getStoredProducts,
   saveStoredProducts,
   fetchProducts,
   saveProductToSupabase,
   deleteProductFromSupabase,
+  mapProductToSupabaseRow,
+  getProductHref,
   getStoredOrders,
-  saveStoredOrders,
+  fetchOrders,
+  saveOrdersToSupabase,
   getStoredDonWebConfig,
-  saveStoredDonWebConfig,
+  fetchDonWebConfig,
+  saveDonWebConfigToSupabase,
   formatCurrency,
 } from "@/lib/store";
 import {
@@ -155,9 +163,26 @@ export default function AdminDashboardPage() {
   };
 
   useEffect(() => {
+    setProducts(getStoredProducts());
     fetchProducts().then((prods) => setProducts(prods));
+    const handleProdsUpdate = () => setProducts(getStoredProducts());
+    window.addEventListener("products_updated", handleProdsUpdate);
+
     setOrders(getStoredOrders());
+    fetchOrders().then((ords) => setOrders(ords));
+    const handleOrdersUpdate = () => setOrders(getStoredOrders());
+    window.addEventListener("orders_updated", handleOrdersUpdate);
+
     setDonwebConfig(getStoredDonWebConfig());
+    fetchDonWebConfig().then((cfg) => setDonwebConfig(cfg));
+    const handleDonwebUpdate = () => setDonwebConfig(getStoredDonWebConfig());
+    window.addEventListener("donweb_updated", handleDonwebUpdate);
+
+    return () => {
+      window.removeEventListener("products_updated", handleProdsUpdate);
+      window.removeEventListener("orders_updated", handleOrdersUpdate);
+      window.removeEventListener("donweb_updated", handleDonwebUpdate);
+    };
   }, []);
 
   useEffect(() => {
@@ -166,9 +191,9 @@ export default function AdminDashboardPage() {
     }
   }, [timeRange, activeTab]);
 
-  
   useEffect(() => {
     setAttributesList(getStoredAttributes());
+    fetchAttributes().then((attrs) => setAttributesList(attrs));
     const handleAttrUpdate = () => {
       setAttributesList(getStoredAttributes());
     };
@@ -178,6 +203,7 @@ export default function AdminDashboardPage() {
 
   useEffect(() => {
     setCategoriesList(getStoredCategories());
+    fetchCategories().then((cats) => setCategoriesList(cats));
     const handleCatUpdate = () => {
       setCategoriesList(getStoredCategories());
     };
@@ -188,6 +214,7 @@ export default function AdminDashboardPage() {
   useEffect(() => {
     const m = getStoredMedia();
     setMediaLibraryCount(m.length);
+    getMediaLibrary().then((list) => setMediaLibraryCount(list.length));
     const handleUpdate = () => {
       const list = getStoredMedia();
       setMediaLibraryCount(list.length);
@@ -299,12 +326,18 @@ export default function AdminDashboardPage() {
 
     try {
       const currentList = [...products];
-      const slug =
+      let slug =
         editingProduct.slug ||
         editingProduct.title
           .toLowerCase()
+          .normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, "")
           .replace(/[^a-z0-9]+/g, "-")
           .replace(/(^-|-$)/g, "");
+
+      if (!editingProduct.id && currentList.some((p) => p.slug === slug)) {
+        slug = `${slug}-${Date.now().toString().slice(-4)}`;
+      }
 
       let targetProduct: Product;
 
@@ -325,7 +358,7 @@ export default function AdminDashboardPage() {
         // Update
         existingIdx = currentList.findIndex((p) => p.id === editingProduct.id);
         targetProduct = {
-          ...(currentList[existingIdx] as Product),
+          ...(existingIdx > -1 ? (currentList[existingIdx] as Product) : ({} as Product)),
           ...(editingProduct as Product),
           entrega48hs: Boolean(editingProduct.entrega48hs),
           descuentoLeyenda: editingProduct.descuentoLeyenda?.trim() || undefined,
@@ -415,17 +448,22 @@ export default function AdminDashboardPage() {
   };
 
   const handleDuplicateProduct = async (prod: Product) => {
+    const suffix = Date.now().toString().slice(-4);
     const duplicated: Product = {
       ...prod,
       id: `prod-${Date.now()}`,
-      slug: `${prod.slug}-copia`,
+      slug: `${prod.slug}-copia-${suffix}`,
       title: `${prod.title} (Copia)`,
-      sku: `${prod.sku || "PROD"}-COP`,
+      sku: `${prod.sku || "PROD"}-COP-${suffix}`,
       createdAt: new Date().toISOString().split("T")[0],
       updatedAt: new Date().toISOString().split("T")[0],
     };
-    await saveProductToSupabase(duplicated);
-    setProducts([duplicated, ...products]);
+    const res = await saveProductToSupabase(duplicated);
+    if (!res.success) {
+      alert("Error al duplicar en Supabase: " + (res.error?.message || "Error desconocido"));
+      return;
+    }
+    setProducts([res.data || duplicated, ...products]);
   };
 
   const handleImportProducts = async (importedList: Product[], overwrite: boolean) => {
@@ -466,37 +504,20 @@ export default function AdminDashboardPage() {
     setProducts(finalProducts);
     saveStoredProducts(finalProducts);
 
-    // Sync to Supabase in background
+    // Sync full row to Supabase
     try {
       for (const prod of toUpsertSupabase) {
-        await supabase.from("products").upsert({
-          id: prod.id,
-          slug: prod.slug,
-          title: prod.title,
-          sku: prod.sku,
-          short_description: prod.shortDescription,
-          description: prod.description,
-          regular_price: prod.regularPrice,
-          sale_price: prod.salePrice,
-          category: prod.category,
-          subcategory: prod.subcategory,
-          linea: prod.linea,
-          stock: prod.stock,
-          images: prod.images,
-          variations: prod.variations,
-          dimensions: prod.dimensions,
-          updated_at: new Date().toISOString(),
-        });
+        await supabase.from("products").upsert(mapProductToSupabaseRow(prod), { onConflict: "slug" });
       }
     } catch (err) {
       console.debug("Supabase batch import sync error:", err);
     }
   };
 
-  const handleUpdateOrderStatus = (orderId: string, status: Order["status"]) => {
+  const handleUpdateOrderStatus = async (orderId: string, status: Order["status"]) => {
     const updated = orders.map((o) => (o.id === orderId ? { ...o, status } : o));
     setOrders(updated);
-    saveStoredOrders(updated);
+    await saveOrdersToSupabase(updated);
   };
 
   // DonWeb upload handler
@@ -534,10 +555,14 @@ export default function AdminDashboardPage() {
     }
   };
 
-  const handleSaveDonwebConfig = (e: React.FormEvent) => {
+  const handleSaveDonwebConfig = async (e: React.FormEvent) => {
     e.preventDefault();
-    saveStoredDonWebConfig(donwebConfig);
-    alert("Configuración de DonWeb guardada exitosamente.");
+    const ok = await saveDonWebConfigToSupabase(donwebConfig);
+    alert(
+      ok
+        ? "Configuración de DonWeb guardada y sincronizada en Supabase exitosamente."
+        : "Configuración guardada localmente (no se pudo sincronizar con la nube)."
+    );
   };
 
   const totalSales = orders
@@ -1781,15 +1806,18 @@ export default function AdminDashboardPage() {
                       {/* Botón Ver Producto */}
                       {Boolean(editingProduct.slug || editingProduct.title) && (
                         <a
-                          href={`/producto/${
+                          href={getProductHref(
                             editingProduct.slug ||
-                            (editingProduct.title
-                              ? editingProduct.title
-                                  .toLowerCase()
-                                  .replace(/[^a-z0-9]+/g, "-")
-                                  .replace(/(^-|-$)/g, "")
-                              : "")
-                          }${editingProduct.linea ? `?linea=${editingProduct.linea}` : ""}`}
+                              (editingProduct.title
+                                ? editingProduct.title
+                                    .toLowerCase()
+                                    .normalize("NFD")
+                                    .replace(/[\u0300-\u036f]/g, "")
+                                    .replace(/[^a-z0-9]+/g, "-")
+                                    .replace(/(^-|-$)/g, "")
+                                : ""),
+                            editingProduct.linea
+                          )}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="col-span-1 justify-center px-3.5 py-2.5 border border-gray-300 bg-white hover:bg-gray-50 text-gray-700 rounded-xl text-xs font-bold transition-all shadow-xs flex items-center space-x-1.5 cursor-pointer group text-center"
@@ -2752,7 +2780,7 @@ export default function AdminDashboardPage() {
                               <td className="p-4 text-right">
                                 <div className="flex items-center justify-end space-x-1.5">
                                   <a
-                                    href={`/producto/${p.slug}${p.linea ? `?linea=${p.linea}` : ""}`}
+                                    href={getProductHref(p.slug, p.linea)}
                                     target="_blank"
                                     rel="noopener noreferrer"
                                     className="p-2 text-gray-500 hover:text-[#FC7D00] hover:bg-orange-50 rounded-lg transition-colors inline-flex items-center justify-center cursor-pointer"
@@ -2893,7 +2921,7 @@ export default function AdminDashboardPage() {
                                 <span>Editar</span>
                               </button>
                               <a
-                                href={`/producto/${p.slug}${p.linea ? `?linea=${p.linea}` : ""}`}
+                                href={getProductHref(p.slug, p.linea)}
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 className="py-2.5 px-2 rounded-xl bg-gray-50 text-gray-600 hover:bg-gray-100 font-medium text-xs flex items-center justify-center gap-1 transition-colors"

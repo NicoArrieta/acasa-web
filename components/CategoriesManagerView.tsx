@@ -3,7 +3,13 @@
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { Category, Product } from "@/lib/types";
-import { getStoredCategories, saveStoredCategories, getStoredProducts } from "@/lib/store";
+import {
+  getStoredCategories,
+  fetchCategories,
+  saveCategoriesToSupabase,
+  getStoredProducts,
+  fetchProducts,
+} from "@/lib/store";
 import MediaPickerModal from "@/components/MediaPickerModal";
 import { uploadMediaItem } from "@/lib/media";
 import {
@@ -37,6 +43,8 @@ export default function CategoriesManagerView() {
 
   useEffect(() => {
     loadData();
+    fetchCategories().then((cats) => setCategories(cats));
+    fetchProducts().then((prods) => setProducts(prods));
     const handleUpdate = () => loadData();
     window.addEventListener("categories_updated", handleUpdate);
     window.addEventListener("products_updated", handleUpdate);
@@ -133,7 +141,7 @@ export default function CategoriesManagerView() {
     }
   };
 
-  const handleSaveCategory = (e: React.FormEvent) => {
+  const handleSaveCategory = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingCategory || !editingCategory.name?.trim()) return;
 
@@ -165,12 +173,12 @@ export default function CategoriesManagerView() {
       updated = [...categories, finalCat];
     }
 
-    saveStoredCategories(updated);
     setCategories(updated);
+    await saveCategoriesToSupabase(updated);
     setEditingCategory(null);
   };
 
-  const handleDeleteCategory = (cat: Category) => {
+  const handleDeleteCategory = async (cat: Category) => {
     const count = getProductCountForCategory(cat.slug);
     const confirm = window.confirm(
       `¿Estás seguro de eliminar la categoría "${cat.name}"? Contiene ${count} producto(s) asociado(s).`
@@ -178,8 +186,8 @@ export default function CategoriesManagerView() {
     if (!confirm) return;
 
     const filtered = categories.filter((c) => c.slug !== cat.slug && c.id !== cat.id);
-    saveStoredCategories(filtered);
     setCategories(filtered);
+    await saveCategoriesToSupabase(filtered);
   };
 
   const filteredCategories = categories.filter(

@@ -45,11 +45,17 @@ export default function SingleProductClient({ slug: propSlug }: { slug?: string 
   });
   const [quantity, setQuantity] = useState(1);
   const [isAddedToast, setIsAddedToast] = useState(false);
+  const [isLoadingProduct, setIsLoadingProduct] = useState(!initialProd);
 
   useEffect(() => {
     const applyFoundProduct = (found: Product) => {
       setProduct(found);
-      if (!selectedImage) setSelectedImage(found.images[0] || "");
+      setSelectedImage((prev) => {
+        if (!prev || prev === initialProd?.images[0] || !found.images.includes(prev)) {
+          return found.images[0] || "";
+        }
+        return prev;
+      });
 
       // Sincronizar automáticamente la línea comercial del producto con la barra de navegación
       if (found.linea) {
@@ -82,11 +88,15 @@ export default function SingleProductClient({ slug: propSlug }: { slug?: string 
     }
 
     // Always fetch live product from Supabase to guarantee fresh data & 48hs status
-    fetchProductBySlug(slug).then((live) => {
-      if (live) {
-        applyFoundProduct(live);
-      }
-    });
+    fetchProductBySlug(slug)
+      .then((live) => {
+        if (live) {
+          applyFoundProduct(live);
+        }
+      })
+      .finally(() => {
+        setIsLoadingProduct(false);
+      });
 
     fetchProducts().then((all) => {
       setAllProducts(all);
@@ -103,6 +113,16 @@ export default function SingleProductClient({ slug: propSlug }: { slug?: string 
   }, [product?.linea]);
 
   if (!product) {
+    if (isLoadingProduct) {
+      return (
+        <div className="w-[90%] mx-auto py-[16vh] text-center space-y-[2vh]">
+          <div className="w-8 h-8 border-2 border-gray-300 border-t-black rounded-full animate-spin mx-auto" />
+          <p className="text-gray-500 text-[3.4vw] sm:text-[1.1vw] uppercase tracking-widest font-medium">
+            Cargando producto...
+          </p>
+        </div>
+      );
+    }
     return (
       <div className="w-[90%] mx-auto py-[10vh] text-center">
         <h2 className="font-heading text-[5vw] sm:text-[2vw] font-bold uppercase text-gray-900">

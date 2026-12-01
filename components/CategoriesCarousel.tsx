@@ -3,6 +3,8 @@
 import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { CATEGORIES } from "@/lib/data";
+import { Category } from "@/lib/types";
+import { getStoredCategories, fetchCategories } from "@/lib/store";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 
 interface CategoriesCarouselProps {
@@ -14,10 +16,22 @@ export default function CategoriesCarousel({
 }: CategoriesCarouselProps) {
   const isEconomica = theme === "economica";
   const [visibleCount, setVisibleCount] = useState(3);
-  const originalLength = CATEGORIES.length;
+  const [categories, setCategories] = useState<Category[]>(CATEGORIES);
+
+  useEffect(() => {
+    setCategories(getStoredCategories());
+    fetchCategories().then((live) => {
+      if (live && live.length > 0) setCategories(live);
+    });
+    const handleCatUpdate = () => setCategories(getStoredCategories());
+    window.addEventListener("categories_updated", handleCatUpdate);
+    return () => window.removeEventListener("categories_updated", handleCatUpdate);
+  }, []);
+
+  const originalLength = categories.length || 1;
 
   // Triplicate array to allow completely seamless infinite loop in both directions
-  const items = [...CATEGORIES, ...CATEGORIES, ...CATEGORIES];
+  const items = categories.length > 0 ? [...categories, ...categories, ...categories] : [];
 
   // Start at the middle set
   const [currentIndex, setCurrentIndex] = useState(originalLength);
