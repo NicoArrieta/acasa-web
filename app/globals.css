@@ -17,7 +17,7 @@ html, body {
   font-family: var(--font-manrope);
   color: #1a1a1a;
   background-color: #ffffff;
-  overflow-x: hidden;
+  overflow-x: clip;
 }
 
 h1, h2, h3, h4, .font-heading {

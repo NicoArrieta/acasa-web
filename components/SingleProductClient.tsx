@@ -73,6 +73,14 @@ export default function SingleProductClient({ slug: propSlug }: { slug?: string 
   }, []);
 
   useEffect(() => {
+    try {
+      window.scrollTo(0, 0);
+      document.documentElement.scrollTop = 0;
+      document.body.scrollTop = 0;
+    } catch (_) {}
+  }, [slug]);
+
+  useEffect(() => {
     const applyFoundProduct = (found: Product) => {
       setProduct(found);
       setSelectedImage((prev) => {
