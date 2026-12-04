@@ -43,7 +43,8 @@ Deno.serve(async (req: Request) => {
     return jsonResponse({ error: "Método no permitido." }, 405);
   }
 
-  const supabaseUrl = Deno.env.get("SUPABASE_URL");
+  const rawSupabaseUrl = Deno.env.get("SUPABASE_URL") || "";
+  const supabaseUrl = rawSupabaseUrl.replace(/^https?:\/\/(127\.0\.0\.1|localhost):\d+/, "http://kong:8000");
   const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   if (!supabaseUrl || !serviceRoleKey) {
     return jsonResponse({ error: "Configuración de servidor incompleta." }, 500);
@@ -59,13 +60,18 @@ Deno.serve(async (req: Request) => {
     auth: { autoRefreshToken: false, persistSession: false },
   });
 
-  const authRes = await fetch(`${supabaseUrl}/auth/v1/user`, {
-    method: "GET",
-    headers: {
-      Authorization: `Bearer ${jwt}`,
-      apikey: serviceRoleKey,
-    },
-  });
+  let authRes: Response;
+  try {
+    authRes = await fetch(`${supabaseUrl}/auth/v1/user`, {
+      method: "GET",
+      headers: {
+        Authorization: `Bearer ${jwt}`,
+        apikey: serviceRoleKey,
+      },
+    });
+  } catch (err) {
+    return jsonResponse({ error: `Error validando sesión: ${String(err)}` }, 502);
+  }
   if (!authRes.ok) {
     return jsonResponse({ error: "Sesión inválida o expirada." }, 401);
   }
