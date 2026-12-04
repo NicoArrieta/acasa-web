@@ -55,8 +55,7 @@ jobs:
       - name: Export local Supabase credentials
         id: supabase_env
         run: |
-          supabase status -o env > /tmp/supabase.env
-          cat /tmp/supabase.env | grep -E '^(API_URL|ANON_KEY|SERVICE_ROLE_KEY)=' >> "$GITHUB_ENV"
+          supabase status -o env | grep -E '^(API_URL|ANON_KEY|SERVICE_ROLE_KEY)=' | tr -d '"' >> "$GITHUB_ENV"
 
       - name: Serve Edge Function admin-users locally
         run: |
