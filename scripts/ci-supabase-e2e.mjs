@@ -288,7 +288,7 @@ async function runPlaywrightChecks() {
     await page.getByText("@qa_editor").waitFor({ timeout: 10000 });
 
     // Verificar en DB que el producto sigue intacto y editar qa_editor
-    const qaRow = page.locator("tr", { hasText: "@qa_editor" });
+    const qaRow = page.locator("div.divide-y > div", { hasText: "@qa_editor" });
     await qaRow.getByRole("button", { name: /Editar/i }).click();
     await page.getByPlaceholder("Ej: María Gómez").fill("QA Editor Actualizado");
     await page.getByPlaceholder("Sin cambios si queda vacío").fill("Editor456!");
@@ -297,10 +297,9 @@ async function runPlaywrightChecks() {
 
     // Eliminar qa_editor
     page.once("dialog", (dialog) => dialog.accept());
-    const qaRowUpdated = page.locator("tr", { hasText: "@qa_editor" });
+    const qaRowUpdated = page.locator("div.divide-y > div", { hasText: "@qa_editor" });
     await qaRowUpdated.getByRole("button", { name: /Eliminar/i }).click();
-    await page.waitForTimeout(1000);
-    assert.equal(await page.locator("text=@qa_editor").count(), 0, "qa_editor debe haberse eliminado");
+    await page.getByText("@qa_editor").waitFor({ state: "detached", timeout: 10000 });
 
     // E. Verificar Media Library accesible para admin
     await page.getByRole("button", { name: /Biblioteca Multimedia/i }).first().click();
