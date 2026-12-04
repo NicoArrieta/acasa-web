@@ -29,9 +29,10 @@ jobs:
 
       - name: Run unit tests
         run: |
+          npm install --no-save tsx
           TEST_FILES=$(ls lib/*.test.ts)
           echo "Running unit tests: $TEST_FILES"
-          node --experimental-strip-types --test $TEST_FILES
+          npx tsx --test $TEST_FILES
 
       - name: TypeScript typecheck
         run: npx tsc --noEmit
