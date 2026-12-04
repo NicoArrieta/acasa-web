@@ -1,0 +1,104 @@
+name: Supabase Local CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+      - "feat/**"
+      - "test/**"
+  workflow_dispatch:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run unit tests
+        run: |
+          TEST_FILES=$(ls lib/*.test.ts)
+          echo "Running unit tests: $TEST_FILES"
+          node --experimental-strip-types --test $TEST_FILES
+
+      - name: TypeScript typecheck
+        run: npx tsc --noEmit
+
+      - name: Setup Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Start local Supabase (Postgres 17 + Auth + Storage + REST)
+        run: supabase start
+
+      - name: Verify idempotency of migrations (second pass)
+        run: |
+          for f in supabase/migrations/*.sql; do
+            echo "Re-running migration for idempotency: $f"
+            psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -v ON_ERROR_STOP=1 -f "$f"
+          done
+
+      - name: Export local Supabase credentials
+        id: supabase_env
+        run: |
+          supabase status -o env > /tmp/supabase.env
+          cat /tmp/supabase.env | grep -E '^(API_URL|ANON_KEY|SERVICE_ROLE_KEY)=' >> "$GITHUB_ENV"
+
+      - name: Serve Edge Function admin-users locally
+        run: |
+          nohup supabase functions serve admin-users --no-verify-jwt > /tmp/functions-serve.log 2>&1 &
+          for i in $(seq 1 30); do
+            STATUS=$(curl -s -o /dev/null -w "%{http_code}" -X OPTIONS "${API_URL}/functions/v1/admin-users" || true)
+            if [ "$STATUS" = "200" ] || [ "$STATUS" = "204" ]; then
+              echo "Edge Function admin-users ready (HTTP $STATUS)"
+              exit 0
+            fi
+            sleep 1
+          done
+          cat /tmp/functions-serve.log
+          exit 1
+
+      - name: Create initial admin via server-side script
+        env:
+          SUPABASE_URL: ${{ env.API_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ env.SERVICE_ROLE_KEY }}
+        run: |
+          node scripts/create-initial-admin.mjs \
+            --username admin_qa \
+            --password "AdminQA123!" \
+            --display-name "Admin QA"
+
+      - name: Build static export against local Supabase
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ env.API_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ env.ANON_KEY }}
+        run: npm run build
+
+      - name: Install Playwright Chromium for E2E
+        run: |
+          npm install --no-save playwright
+          npx playwright install chromium
+
+      - name: Run Supabase RLS + Edge Function + Playwright E2E suite
+        env:
+          SUPABASE_URL: ${{ env.API_URL }}
+          SUPABASE_ANON_KEY: ${{ env.ANON_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ env.SERVICE_ROLE_KEY }}
+        run: node scripts/ci-supabase-e2e.mjs
+
+      - name: Dump Edge Function logs on failure
+        if: failure()
+        run: cat /tmp/functions-serve.log || true
