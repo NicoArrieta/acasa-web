@@ -43,7 +43,7 @@ jobs:
           version: latest
 
       - name: Start local Supabase (Postgres 17 + Auth + Storage + REST)
-        run: supabase start
+        run: supabase start -x studio,imgproxy,logflare,vector,supavisor
 
       - name: Verify idempotency of migrations (second pass)
         run: |
