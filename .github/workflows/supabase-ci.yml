@@ -106,12 +106,26 @@ jobs:
           [ "$READY" = "1" ] || (cat /tmp/functions-serve.log && exit 1)
           node scripts/ci-supabase-e2e.mjs --anon
 
-      - name: Verify non-admin RLS (analytics & products & suppliers)
+      - name: Verify non-admin login (cliente_qa)
         env:
           SUPABASE_URL: ${{ env.API_URL }}
           SUPABASE_ANON_KEY: ${{ env.ANON_KEY }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ env.SERVICE_ROLE_KEY }}
-        run: node scripts/ci-supabase-e2e.mjs --non-admin-core
+        run: node scripts/ci-supabase-e2e.mjs --non-admin-login
+
+      - name: Verify non-admin RLS (analytics_events)
+        env:
+          SUPABASE_URL: ${{ env.API_URL }}
+          SUPABASE_ANON_KEY: ${{ env.ANON_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ env.SERVICE_ROLE_KEY }}
+        run: node scripts/ci-supabase-e2e.mjs --non-admin-analytics
+
+      - name: Verify non-admin RLS (products & suppliers)
+        env:
+          SUPABASE_URL: ${{ env.API_URL }}
+          SUPABASE_ANON_KEY: ${{ env.ANON_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ env.SERVICE_ROLE_KEY }}
+        run: node scripts/ci-supabase-e2e.mjs --non-admin-products
 
       - name: Verify non-admin RLS (media_library)
         env:

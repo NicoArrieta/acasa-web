@@ -202,13 +202,21 @@ async function signInNonAdmin() {
   return { nonAdmin, jwt: nonAdminAuth.session.access_token };
 }
 
-async function runNonAdminCoreChecks() {
-  console.log("4a. Verificando login + analytics + products para cliente_qa...");
-  const { nonAdmin } = await signInNonAdmin();
+async function runNonAdminLoginCheck() {
+  console.log("4a-1. Verificando signInWithPassword para cliente_qa...");
+  await signInNonAdmin();
+}
 
+async function runNonAdminAnalyticsCheck() {
+  console.log("4a-2. Verificando analytics_events RLS para cliente_qa...");
+  const { nonAdmin } = await signInNonAdmin();
   const { data: nonAdminAnalytics } = await nonAdmin.from("analytics_events").select("id");
   assert.equal(nonAdminAnalytics?.length ?? 0, 0, "cliente_qa no debe leer analytics_events");
+}
 
+async function runNonAdminProductsCheck() {
+  console.log("4a-3. Verificando products/suppliers RLS para cliente_qa...");
+  const { nonAdmin } = await signInNonAdmin();
   await nonAdmin.from("products").update({ title: "Hackeado" }).eq("id", "prod-ci-1");
   const { data: checkProdTitle } = await adminClient
     .from("products")
@@ -390,8 +398,14 @@ if (mode === "all" || mode === "--seed") {
 if (mode === "all" || mode === "--anon") {
   await runAnonChecks();
 }
-if (mode === "all" || mode === "--non-admin-core") {
-  await runNonAdminCoreChecks();
+if (mode === "all" || mode === "--non-admin-login") {
+  await runNonAdminLoginCheck();
+}
+if (mode === "all" || mode === "--non-admin-analytics") {
+  await runNonAdminAnalyticsCheck();
+}
+if (mode === "all" || mode === "--non-admin-products") {
+  await runNonAdminProductsCheck();
 }
 if (mode === "all" || mode === "--non-admin-media") {
   await runNonAdminMediaChecks();
