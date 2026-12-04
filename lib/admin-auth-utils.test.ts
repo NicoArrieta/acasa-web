@@ -2,13 +2,23 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   normalizeUsername,
+  usernameToInternalEmail,
+  isAdminAuthUser,
   validateUsername,
   validatePassword,
-  mapRpcAdminUser,
+  mapSupabaseAuthUser,
 } from "./admin-auth-utils";
 
-test("normalizeUsername recorta espacios y pasa a minúsculas", () => {
+test("normalizeUsername y usernameToInternalEmail mapean determinísticamente", () => {
   assert.equal(normalizeUsername("  Nico.Arrieta "), "nico.arrieta");
+  assert.equal(usernameToInternalEmail("  Nico.Arrieta "), "nico.arrieta@admin.acasa.internal");
+});
+
+test("isAdminAuthUser solo acepta app_metadata.role === admin", () => {
+  assert.equal(isAdminAuthUser({ app_metadata: { role: "admin" } }), true);
+  assert.equal(isAdminAuthUser({ app_metadata: { role: "customer" } }), false);
+  assert.equal(isAdminAuthUser({ user_metadata: { role: "admin" } }), false);
+  assert.equal(isAdminAuthUser(null), false);
 });
 
 test("validateUsername exige al menos 3 caracteres válidos sin espacios", () => {
@@ -28,16 +38,16 @@ test("validatePassword exige mínimo 6 caracteres y soporta modo opcional en edi
   assert.equal(validatePassword("123", { optional: true }).valid, false);
 });
 
-test("mapRpcAdminUser mapea campos públicos sin exponer credenciales", () => {
-  const user = mapRpcAdminUser({
-    id: "adm_1",
-    username: "nico",
-    display_name: "Nicolás",
+test("mapSupabaseAuthUser mapea usuario de Auth o Edge Function sin credenciales", () => {
+  const user = mapSupabaseAuthUser({
+    id: "uuid-1",
+    email: "nico@admin.acasa.internal",
+    user_metadata: { username: "nico", display_name: "Nicolás" },
     created_at: "2026-12-04T00:00:00Z",
     updated_at: "2026-12-04T01:00:00Z",
   });
   assert.deepEqual(user, {
-    id: "adm_1",
+    id: "uuid-1",
     username: "nico",
     displayName: "Nicolás",
     createdAt: "2026-12-04T00:00:00Z",

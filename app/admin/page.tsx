@@ -21,8 +21,8 @@ import SettingsManagerView from "@/components/SettingsManagerView";
 import AdminLoginScreen from "@/components/AdminLoginScreen";
 import UsersManagerView from "@/components/UsersManagerView";
 import {
-  getAdminAuthStatus,
-  validateAdminSession,
+  getCurrentAdminUser,
+  onAdminAuthStateChange,
   logoutAdminUser,
 } from "@/lib/admin-auth";
 import ProductVariationsManager from "@/components/ProductVariationsManager";
@@ -124,40 +124,36 @@ function generatePageNumbers(currentPage: number, totalPages: number): (number |
 
 export default function AdminDashboardPage() {
   const [authLoading, setAuthLoading] = useState(true);
-  const [needsSetup, setNeedsSetup] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [currentUser, setCurrentUser] = useState<AdminUser | null>(null);
 
   useEffect(() => {
     let active = true;
-    (async () => {
-      const user = await validateAdminSession();
-      if (!active) return;
-      if (user) {
+    getCurrentAdminUser()
+      .then((user) => {
+        if (!active) return;
         setCurrentUser(user);
-        setNeedsSetup(false);
         setAuthLoading(false);
-        return;
-      }
+      })
+      .catch(() => {
+        if (!active) return;
+        setAuthLoading(false);
+      });
 
-      const status = await getAdminAuthStatus();
+    const unsubscribe = onAdminAuthStateChange((user) => {
       if (!active) return;
-      setNeedsSetup(status.needsSetup);
-      if (status.error) {
-        setAuthError(status.error);
-      }
-      setAuthLoading(false);
-    })();
+      setCurrentUser(user);
+    });
+
     return () => {
       active = false;
+      unsubscribe();
     };
   }, []);
 
   const handleLogout = async () => {
     await logoutAdminUser();
     setCurrentUser(null);
-    const status = await getAdminAuthStatus();
-    setNeedsSetup(status.needsSetup);
   };
 
   if (authLoading) {
@@ -173,11 +169,9 @@ export default function AdminDashboardPage() {
   if (!currentUser) {
     return (
       <AdminLoginScreen
-        needsSetup={needsSetup}
         initialError={authError}
         onAuthenticated={(user) => {
           setCurrentUser(user);
-          setNeedsSetup(false);
           setAuthError(null);
         }}
       />
