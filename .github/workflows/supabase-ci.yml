@@ -1,0 +1,196 @@
+name: Supabase Local CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+      - "feat/**"
+      - "test/**"
+  workflow_dispatch:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run unit tests
+        run: |
+          npm install --no-save tsx
+          TEST_FILES=$(ls lib/*.test.ts)
+          echo "Running unit tests: $TEST_FILES"
+          npx tsx --test $TEST_FILES
+
+      - name: TypeScript typecheck
+        run: npx tsc --noEmit
+
+      - name: Setup Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Start local Supabase (Postgres 17 + Auth + Storage + REST)
+        run: supabase start -x studio,imgproxy,logflare,vector,supavisor
+
+      - name: Verify idempotency of migrations (second pass)
+        run: |
+          for f in supabase/migrations/*.sql; do
+            echo "Re-running migration for idempotency: $f"
+            psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -v ON_ERROR_STOP=1 -f "$f"
+          done
+
+      - name: Export local Supabase credentials
+        id: supabase_env
+        run: |
+          supabase status -o env | grep -E '^(API_URL|ANON_KEY|SERVICE_ROLE_KEY)=' | tr -d '"' >> "$GITHUB_ENV"
+
+      - name: Create initial admin via server-side script
+        env:
+          SUPABASE_URL: ${{ env.API_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ env.SERVICE_ROLE_KEY }}
+        run: |
+          node scripts/create-initial-admin.mjs \
+            --username admin_qa \
+            --password "AdminQA123!" \
+            --display-name "Admin QA"
+
+      - name: Build static export against local Supabase
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ env.API_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ env.ANON_KEY }}
+        run: npm run build
+
+      - name: Install Playwright Chromium for E2E
+        run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+
+      - name: Verify signup blocked & seed synthetic data
+        env:
+          SUPABASE_URL: ${{ env.API_URL }}
+          SUPABASE_ANON_KEY: ${{ env.ANON_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ env.SERVICE_ROLE_KEY }}
+        run: node scripts/ci-supabase-e2e.mjs --seed
+
+      - name: Verify anon RLS & Edge Function rejection
+        env:
+          SUPABASE_URL: ${{ env.API_URL }}
+          SUPABASE_ANON_KEY: ${{ env.ANON_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ env.SERVICE_ROLE_KEY }}
+        run: |
+          env -u SUPABASE_URL -u SUPABASE_ANON_KEY -u SUPABASE_SERVICE_ROLE_KEY supabase functions serve --no-verify-jwt > /tmp/functions-serve.log 2>&1 &
+          FN_PID=$!
+          trap "kill $FN_PID 2>/dev/null || true" EXIT
+          READY=0
+          for i in $(seq 1 45); do
+            STATUS=$(curl -s -o /dev/null -w "%{http_code}" -X OPTIONS "${API_URL}/functions/v1/admin-users" || true)
+            if [ "$STATUS" = "200" ] || [ "$STATUS" = "204" ]; then
+              READY=1
+              break
+            fi
+            sleep 2
+          done
+          [ "$READY" = "1" ] || (cat /tmp/functions-serve.log && exit 1)
+          node scripts/ci-supabase-e2e.mjs --anon
+
+      - name: Verify non-admin login (cliente_qa)
+        env:
+          SUPABASE_URL: ${{ env.API_URL }}
+          SUPABASE_ANON_KEY: ${{ env.ANON_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ env.SERVICE_ROLE_KEY }}
+        run: node scripts/ci-supabase-e2e.mjs --non-admin-login
+
+      - name: Verify non-admin RLS (analytics_events)
+        env:
+          SUPABASE_URL: ${{ env.API_URL }}
+          SUPABASE_ANON_KEY: ${{ env.ANON_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ env.SERVICE_ROLE_KEY }}
+        run: node scripts/ci-supabase-e2e.mjs --non-admin-analytics
+
+      - name: Verify non-admin RLS (products & suppliers)
+        env:
+          SUPABASE_URL: ${{ env.API_URL }}
+          SUPABASE_ANON_KEY: ${{ env.ANON_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ env.SERVICE_ROLE_KEY }}
+        run: node scripts/ci-supabase-e2e.mjs --non-admin-products
+
+      - name: Verify non-admin RLS (media_library)
+        env:
+          SUPABASE_URL: ${{ env.API_URL }}
+          SUPABASE_ANON_KEY: ${{ env.ANON_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ env.SERVICE_ROLE_KEY }}
+        run: node scripts/ci-supabase-e2e.mjs --non-admin-media
+
+      - name: Verify non-admin RLS (storage.objects)
+        env:
+          SUPABASE_URL: ${{ env.API_URL }}
+          SUPABASE_ANON_KEY: ${{ env.ANON_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ env.SERVICE_ROLE_KEY }}
+        run: node scripts/ci-supabase-e2e.mjs --non-admin-storage
+
+      - name: Verify non-admin Edge Function rejection
+        env:
+          SUPABASE_URL: ${{ env.API_URL }}
+          SUPABASE_ANON_KEY: ${{ env.ANON_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ env.SERVICE_ROLE_KEY }}
+        run: |
+          env -u SUPABASE_URL -u SUPABASE_ANON_KEY -u SUPABASE_SERVICE_ROLE_KEY supabase functions serve --no-verify-jwt > /tmp/functions-serve-nonadmin.log 2>&1 &
+          FN_PID=$!
+          trap "kill $FN_PID 2>/dev/null || true" EXIT
+          for i in $(seq 1 45); do
+            STATUS=$(curl -s -o /dev/null -w "%{http_code}" -X OPTIONS "${API_URL}/functions/v1/admin-users" || true)
+            if [ "$STATUS" = "200" ] || [ "$STATUS" = "204" ]; then
+              break
+            fi
+            sleep 2
+          done
+          node scripts/ci-supabase-e2e.mjs --non-admin-fn
+
+      - name: Playwright E2E — public store & non-admin rejection
+        env:
+          SUPABASE_URL: ${{ env.API_URL }}
+          SUPABASE_ANON_KEY: ${{ env.ANON_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ env.SERVICE_ROLE_KEY }}
+        run: node scripts/ci-supabase-e2e.mjs --e2e-store
+
+      - name: Playwright E2E — admin login & users CRUD
+        env:
+          SUPABASE_URL: ${{ env.API_URL }}
+          SUPABASE_ANON_KEY: ${{ env.ANON_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ env.SERVICE_ROLE_KEY }}
+        run: |
+          env -u SUPABASE_URL -u SUPABASE_ANON_KEY -u SUPABASE_SERVICE_ROLE_KEY supabase functions serve --no-verify-jwt > /tmp/functions-serve-e2e.log 2>&1 &
+          FN_PID=$!
+          trap "kill $FN_PID 2>/dev/null || true" EXIT
+          for i in $(seq 1 45); do
+            STATUS=$(curl -s -o /dev/null -w "%{http_code}" -X OPTIONS "${API_URL}/functions/v1/admin-users" || true)
+            if [ "$STATUS" = "200" ] || [ "$STATUS" = "204" ]; then
+              break
+            fi
+            sleep 2
+          done
+          node scripts/ci-supabase-e2e.mjs --e2e-admin-users
+
+      - name: Playwright E2E — media & suppliers & products persistence
+        env:
+          SUPABASE_URL: ${{ env.API_URL }}
+          SUPABASE_ANON_KEY: ${{ env.ANON_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ env.SERVICE_ROLE_KEY }}
+        run: node scripts/ci-supabase-e2e.mjs --e2e-admin-content
+
+      - name: Dump Edge Function logs on failure
+        if: failure()
+        run: cat /tmp/functions-serve.log || true

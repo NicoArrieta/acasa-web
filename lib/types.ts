@@ -161,3 +161,11 @@ export interface DonWebFtpSettings {
   remoteDir: string;
   publicUrlPrefix: string; // e.g. "https://media.acasatienda.com.ar/uploads"
 }
+
+export interface AdminUser {
+  id: string;
+  username: string;
+  displayName?: string;
+  createdAt: string;
+  updatedAt?: string;
+}
