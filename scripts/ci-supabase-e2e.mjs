@@ -191,16 +191,15 @@ async function runAnonChecks() {
   }
 }
 
-async function runNonAdminChecks() {
-  console.log("4. Verificando usuario autenticado sin rol admin (cliente_qa)...");
+async function runNonAdminDbChecks() {
+  console.log("4a. Verificando RLS de DB/Storage para usuario autenticado sin rol admin (cliente_qa)...");
   const nonAdmin = createAnonClient();
   const { data: nonAdminAuth, error: nonAdminLoginErr } = await nonAdmin.auth.signInWithPassword({
     email: "cliente_qa@admin.acasa.internal",
     password: "ClienteQA123!",
   });
   assert.ifError(nonAdminLoginErr);
-  const nonAdminJwt = nonAdminAuth.session?.access_token;
-  assert.ok(nonAdminJwt, "cliente_qa debe obtener sesión para probar rechazo");
+  assert.ok(nonAdminAuth.session?.access_token, "cliente_qa debe obtener sesión para probar rechazo");
 
   const { data: nonAdminAnalytics } = await nonAdmin.from("analytics_events").select("id");
   assert.equal(nonAdminAnalytics?.length ?? 0, 0, "cliente_qa no debe leer analytics_events");
@@ -224,6 +223,25 @@ async function runNonAdminChecks() {
     .upload("hack-client.txt", Buffer.from("hack"), { contentType: "text/plain" });
   assert.ok(nonAdminStorageErr, "cliente_qa no debe poder subir al bucket media");
 
+  if (hasSuppliers) {
+    const { error: nonAdminSupInsErr } = await nonAdmin
+      .from("suppliers")
+      .insert({ id: "sup-hack-2", name: "Hack 2", slug: "hack-2" });
+    assert.ok(nonAdminSupInsErr, "cliente_qa no debe poder escribir suppliers");
+  }
+}
+
+async function runNonAdminFnChecks() {
+  console.log("4b. Verificando rechazo en Edge Function admin-users para cliente_qa...");
+  const nonAdmin = createAnonClient();
+  const { data: nonAdminAuth, error: nonAdminLoginErr } = await nonAdmin.auth.signInWithPassword({
+    email: "cliente_qa@admin.acasa.internal",
+    password: "ClienteQA123!",
+  });
+  assert.ifError(nonAdminLoginErr);
+  const nonAdminJwt = nonAdminAuth.session?.access_token;
+  assert.ok(nonAdminJwt);
+
   const nonAdminFnRes = await fetch(`${SUPABASE_URL}/functions/v1/admin-users`, {
     method: "POST",
     headers: {
@@ -239,13 +257,6 @@ async function runNonAdminChecks() {
     403,
     `cliente_qa debe recibir 403 en admin-users (recibido ${nonAdminFnRes.status}: ${nonAdminFnBody})`
   );
-
-  if (hasSuppliers) {
-    const { error: nonAdminSupInsErr } = await nonAdmin
-      .from("suppliers")
-      .insert({ id: "sup-hack-2", name: "Hack 2", slug: "hack-2" });
-    assert.ok(nonAdminSupInsErr, "cliente_qa no debe poder escribir suppliers");
-  }
 }
 
 async function runPlaywrightChecks() {
@@ -366,8 +377,11 @@ if (mode === "all" || mode === "--seed") {
 if (mode === "all" || mode === "--anon") {
   await runAnonChecks();
 }
-if (mode === "all" || mode === "--non-admin") {
-  await runNonAdminChecks();
+if (mode === "all" || mode === "--non-admin-db") {
+  await runNonAdminDbChecks();
+}
+if (mode === "all" || mode === "--non-admin-fn") {
+  await runNonAdminFnChecks();
 }
 if (mode === "all" || mode === "--e2e-only") {
   await runPlaywrightChecks();
