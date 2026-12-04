@@ -21,9 +21,11 @@ import SettingsManagerView from "@/components/SettingsManagerView";
 import AdminLoginScreen from "@/components/AdminLoginScreen";
 import UsersManagerView from "@/components/UsersManagerView";
 import {
-  getCurrentAdminUser,
+  verifyAdminSession,
   onAdminAuthStateChange,
   logoutAdminUser,
+  type AdminAuthCheckResult,
+  type AdminAuthStatus,
 } from "@/lib/admin-auth";
 import ProductVariationsManager from "@/components/ProductVariationsManager";
 import MediaPickerModal from "@/components/MediaPickerModal";
@@ -124,25 +126,39 @@ function generatePageNumbers(currentPage: number, totalPages: number): (number |
 
 export default function AdminDashboardPage() {
   const [authLoading, setAuthLoading] = useState(true);
+  const [authStatus, setAuthStatus] = useState<AdminAuthStatus>("unauthenticated");
   const [authError, setAuthError] = useState<string | null>(null);
   const [currentUser, setCurrentUser] = useState<AdminUser | null>(null);
 
+  const applyAuthResult = (result: AdminAuthCheckResult) => {
+    if (result.status === "authenticated" && result.user) {
+      setCurrentUser(result.user);
+      setAuthStatus("authenticated");
+      setAuthError(null);
+    } else {
+      setCurrentUser(null);
+      setAuthStatus(result.status);
+      setAuthError(result.error ?? null);
+    }
+    setAuthLoading(false);
+  };
+
+  const runSessionVerification = async () => {
+    setAuthLoading(true);
+    const result = await verifyAdminSession();
+    applyAuthResult(result);
+  };
+
   useEffect(() => {
     let active = true;
-    getCurrentAdminUser()
-      .then((user) => {
-        if (!active) return;
-        setCurrentUser(user);
-        setAuthLoading(false);
-      })
-      .catch(() => {
-        if (!active) return;
-        setAuthLoading(false);
-      });
-
-    const unsubscribe = onAdminAuthStateChange((user) => {
+    verifyAdminSession().then((result) => {
       if (!active) return;
-      setCurrentUser(user);
+      applyAuthResult(result);
+    });
+
+    const unsubscribe = onAdminAuthStateChange((result) => {
+      if (!active) return;
+      applyAuthResult(result);
     });
 
     return () => {
@@ -154,6 +170,8 @@ export default function AdminDashboardPage() {
   const handleLogout = async () => {
     await logoutAdminUser();
     setCurrentUser(null);
+    setAuthStatus("unauthenticated");
+    setAuthError(null);
   };
 
   if (authLoading) {
@@ -166,12 +184,57 @@ export default function AdminDashboardPage() {
     );
   }
 
-  if (!currentUser) {
+  if (authStatus === "connection_error") {
+    return (
+      <div className="min-h-screen bg-[#faf9f8] flex items-center justify-center p-4">
+        <div className="w-full max-w-md bg-white rounded-2xl border border-amber-200 shadow-xl overflow-hidden">
+          <div className="bg-amber-600 px-6 py-4 text-white flex items-center space-x-3">
+            <AlertTriangle size={20} className="flex-shrink-0" />
+            <div>
+              <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-white/85 block">
+                ADMIN SUITE · ACASA
+              </span>
+              <h1 className="font-heading text-sm font-bold uppercase tracking-wider">
+                No se pudo validar la sesión
+              </h1>
+            </div>
+          </div>
+          <div className="p-6 space-y-4 text-xs">
+            <p className="text-gray-700 leading-relaxed">
+              {authError ||
+                "No se pudo conectar con el servidor de autenticación para verificar tus permisos. Por seguridad, el panel permanece bloqueado."}
+            </p>
+            <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={runSessionVerification}
+                className="flex-1 py-2.5 px-4 rounded-xl bg-[#FC7D00] hover:bg-[#e66c00] text-white font-bold uppercase tracking-wider flex items-center justify-center space-x-2 transition-colors cursor-pointer"
+              >
+                <RefreshCw size={14} />
+                <span>Reintentar</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="flex-1 py-2.5 px-4 rounded-xl border border-gray-200 hover:bg-gray-50 text-gray-700 font-semibold flex items-center justify-center space-x-2 transition-colors cursor-pointer"
+              >
+                <LogOut size={14} />
+                <span>Cerrar sesión y volver al login</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (authStatus !== "authenticated" || !currentUser) {
     return (
       <AdminLoginScreen
         initialError={authError}
         onAuthenticated={(user) => {
           setCurrentUser(user);
+          setAuthStatus("authenticated");
           setAuthError(null);
         }}
       />

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import type { AdminUser } from "@/lib/types";
 import { loginAdminUser } from "@/lib/admin-auth";
@@ -20,6 +20,10 @@ export default function AdminLoginScreen({
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(initialError || null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  useEffect(() => {
+    setError(initialError || null);
+  }, [initialError]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
