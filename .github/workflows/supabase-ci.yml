@@ -106,12 +106,26 @@ jobs:
           [ "$READY" = "1" ] || (cat /tmp/functions-serve.log && exit 1)
           node scripts/ci-supabase-e2e.mjs --anon
 
-      - name: Verify non-admin authenticated RLS (DB & Storage)
+      - name: Verify non-admin RLS (analytics & products & suppliers)
         env:
           SUPABASE_URL: ${{ env.API_URL }}
           SUPABASE_ANON_KEY: ${{ env.ANON_KEY }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ env.SERVICE_ROLE_KEY }}
-        run: node scripts/ci-supabase-e2e.mjs --non-admin-db
+        run: node scripts/ci-supabase-e2e.mjs --non-admin-core
+
+      - name: Verify non-admin RLS (media_library)
+        env:
+          SUPABASE_URL: ${{ env.API_URL }}
+          SUPABASE_ANON_KEY: ${{ env.ANON_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ env.SERVICE_ROLE_KEY }}
+        run: node scripts/ci-supabase-e2e.mjs --non-admin-media
+
+      - name: Verify non-admin RLS (storage.objects)
+        env:
+          SUPABASE_URL: ${{ env.API_URL }}
+          SUPABASE_ANON_KEY: ${{ env.ANON_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ env.SERVICE_ROLE_KEY }}
+        run: node scripts/ci-supabase-e2e.mjs --non-admin-storage
 
       - name: Verify non-admin Edge Function rejection
         env:
