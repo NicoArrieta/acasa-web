@@ -106,7 +106,14 @@ jobs:
           [ "$READY" = "1" ] || (cat /tmp/functions-serve.log && exit 1)
           node scripts/ci-supabase-e2e.mjs --anon
 
-      - name: Verify non-admin authenticated RLS & Edge Function rejection
+      - name: Verify non-admin authenticated RLS (DB & Storage)
+        env:
+          SUPABASE_URL: ${{ env.API_URL }}
+          SUPABASE_ANON_KEY: ${{ env.ANON_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ env.SERVICE_ROLE_KEY }}
+        run: node scripts/ci-supabase-e2e.mjs --non-admin-db
+
+      - name: Verify non-admin Edge Function rejection
         env:
           SUPABASE_URL: ${{ env.API_URL }}
           SUPABASE_ANON_KEY: ${{ env.ANON_KEY }}
@@ -122,7 +129,7 @@ jobs:
             fi
             sleep 2
           done
-          node scripts/ci-supabase-e2e.mjs --non-admin
+          node scripts/ci-supabase-e2e.mjs --non-admin-fn
 
       - name: Run Playwright E2E suite against out/ and local Supabase
         env:
