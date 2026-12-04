@@ -1,12 +1,27 @@
 import { supabase } from "./supabase";
 import type { AdminUser } from "./types";
 import {
-  isAdminAuthUser,
   mapSupabaseAuthUser,
-  usernameToInternalEmail,
   validatePassword,
   validateUsername,
 } from "./admin-auth-utils";
+import {
+  classifyAuthValidationError,
+  loginAdminUserWithClient,
+  safeSignOut,
+  subscribeAdminAuthStateChange,
+  verifyAdminSessionWithClient,
+  type AdminAuthCheckResult,
+  type AdminAuthClient,
+  type AdminAuthStatus,
+} from "./admin-auth-core";
+
+export {
+  classifyAuthValidationError,
+  type AdminAuthCheckResult,
+  type AdminAuthClient,
+  type AdminAuthStatus,
+};
 
 async function extractFunctionError(error: any, fallback: string): Promise<string> {
   if (error?.context && typeof error.context.json === "function") {
@@ -23,71 +38,41 @@ async function extractFunctionError(error: any, fallback: string): Promise<strin
   return fallback;
 }
 
-export async function loginAdminUser(input: {
-  username: string;
-  password: string;
-}): Promise<{ success: boolean; user?: AdminUser; error?: string }> {
-  const trimmedUsername = input.username.trim();
-  if (!trimmedUsername || !input.password) {
-    return { success: false, error: "Ingresá tu usuario y clave." };
-  }
+export async function loginAdminUser(
+  input: {
+    username: string;
+    password: string;
+  },
+  authClient: Pick<AdminAuthClient, "signInWithPassword" | "signOut"> = supabase.auth
+): Promise<{ success: boolean; user?: AdminUser; error?: string }> {
+  return loginAdminUserWithClient(input, authClient);
+}
 
-  const { data, error } = await supabase.auth.signInWithPassword({
-    email: usernameToInternalEmail(trimmedUsername),
-    password: input.password,
-  });
-
-  if (error || !data?.user) {
-    return { success: false, error: "Usuario o clave incorrectos." };
-  }
-
-  if (!isAdminAuthUser(data.user)) {
-    await supabase.auth.signOut();
-    return { success: false, error: "Tu usuario no tiene permisos de administrador." };
-  }
-
-  return { success: true, user: mapSupabaseAuthUser(data.user) };
+export async function verifyAdminSession(
+  authClient: Pick<AdminAuthClient, "getSession" | "getUser" | "signOut"> = supabase.auth
+): Promise<AdminAuthCheckResult> {
+  return verifyAdminSessionWithClient(authClient);
 }
 
 export async function getCurrentAdminUser(): Promise<AdminUser | null> {
-  try {
-    const { data: sessionData } = await supabase.auth.getSession();
-    const session = sessionData?.session;
-    if (!session) return null;
-
-    const { data: userData, error } = await supabase.auth.getUser();
-    const user = !error && userData?.user ? userData.user : session.user;
-    if (!user || !isAdminAuthUser(user)) {
-      await supabase.auth.signOut();
-      return null;
-    }
-
-    return mapSupabaseAuthUser(user);
-  } catch {
-    return null;
-  }
+  const result = await verifyAdminSession();
+  return result.status === "authenticated" ? result.user : null;
 }
 
-export function onAdminAuthStateChange(callback: (user: AdminUser | null) => void): () => void {
-  const { data } = supabase.auth.onAuthStateChange((_event, session) => {
-    const user = session?.user;
-    if (user && isAdminAuthUser(user)) {
-      callback(mapSupabaseAuthUser(user));
-    } else {
-      callback(null);
-    }
-  });
-  return () => {
-    data.subscription.unsubscribe();
-  };
+export function onAdminAuthStateChange(
+  callback: (result: AdminAuthCheckResult) => void,
+  authClient: Pick<
+    AdminAuthClient,
+    "onAuthStateChange" | "getSession" | "getUser" | "signOut"
+  > = supabase.auth
+): () => void {
+  return subscribeAdminAuthStateChange(callback, authClient);
 }
 
-export async function logoutAdminUser(): Promise<void> {
-  try {
-    await supabase.auth.signOut();
-  } catch {
-    // Ignorar error al cerrar sesión
-  }
+export async function logoutAdminUser(
+  authClient: Pick<AdminAuthClient, "signOut"> = supabase.auth
+): Promise<void> {
+  await safeSignOut(authClient);
 }
 
 async function invokeAdminUsers<T = any>(
