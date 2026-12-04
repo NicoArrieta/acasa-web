@@ -233,7 +233,12 @@ async function runNonAdminChecks() {
     },
     body: JSON.stringify({ action: "list" }),
   });
-  assert.equal(nonAdminFnRes.status, 403, "cliente_qa debe recibir 403 en admin-users");
+  const nonAdminFnBody = await nonAdminFnRes.text();
+  assert.equal(
+    nonAdminFnRes.status,
+    403,
+    `cliente_qa debe recibir 403 en admin-users (recibido ${nonAdminFnRes.status}: ${nonAdminFnBody})`
+  );
 
   if (hasSuppliers) {
     const { error: nonAdminSupInsErr } = await nonAdmin
