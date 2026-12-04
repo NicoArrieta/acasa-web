@@ -59,12 +59,20 @@ Deno.serve(async (req: Request) => {
     auth: { autoRefreshToken: false, persistSession: false },
   });
 
-  const { data: callerData, error: callerError } = await supabaseAdmin.auth.getUser(jwt);
-  if (callerError || !callerData?.user) {
+  const authRes = await fetch(`${supabaseUrl}/auth/v1/user`, {
+    method: "GET",
+    headers: {
+      Authorization: `Bearer ${jwt}`,
+      apikey: serviceRoleKey,
+    },
+  });
+  if (!authRes.ok) {
     return jsonResponse({ error: "Sesión inválida o expirada." }, 401);
   }
-
-  const caller = callerData.user;
+  const caller = await authRes.json();
+  if (!caller?.id) {
+    return jsonResponse({ error: "Sesión inválida o expirada." }, 401);
+  }
   if (caller.app_metadata?.role !== "admin") {
     return jsonResponse({ error: "Acceso denegado: se requiere rol administrador." }, 403);
   }
