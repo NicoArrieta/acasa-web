@@ -280,41 +280,53 @@ async function runNonAdminFnChecks() {
   );
 }
 
-async function runPlaywrightChecks() {
-  console.log("5. Ejecutando pruebas Playwright contra out/ en http://127.0.0.1:3000...");
+async function withBrowserAndServer(fn) {
   const server = await startStaticServer(path.resolve("out"), 3000);
   const browser = await chromium.launch({ headless: true });
-
   try {
     const context = await browser.newContext();
     const page = await context.newPage();
+    await fn(page);
+  } finally {
+    await browser.close();
+    server.close();
+  }
+}
 
-    // A. Tienda pública /productos/
+async function loginAsAdmin(page) {
+  await page.goto("http://127.0.0.1:3000/admin/", { waitUntil: "networkidle" });
+  await page.getByPlaceholder("Ej: nico.admin").fill("admin_qa");
+  const passInput = page.getByPlaceholder("Ingresá tu clave");
+  await passInput.fill("AdminQA123!");
+  await page.getByRole("button", { name: "Mostrar clave" }).click();
+  assert.equal(await passInput.getAttribute("type"), "text");
+  await page.getByRole("button", { name: "Ocultar clave" }).click();
+  assert.equal(await passInput.getAttribute("type"), "password");
+  await page.getByRole("button", { name: /Iniciar sesión/i }).click();
+  await page.getByText("@admin_qa").waitFor({ timeout: 15000 });
+}
+
+async function runE2eStoreAndNonAdmin() {
+  console.log("5a. Playwright: tienda pública y rechazo no-admin en /admin/...");
+  await withBrowserAndServer(async (page) => {
     await page.goto("http://127.0.0.1:3000/productos/", { waitUntil: "networkidle" });
     await page.getByText("Silla QA Nórdica").waitFor({ timeout: 15000 });
     const storeText = await page.locator("body").innerText();
     assert.ok(!storeText.includes("Proveedor CI"), "La tienda pública no debe mostrar proveedores");
 
-    // B. Rechazo no-admin en /admin/
     await page.goto("http://127.0.0.1:3000/admin/", { waitUntil: "networkidle" });
     await page.getByPlaceholder("Ej: nico.admin").fill("cliente_qa");
     await page.getByPlaceholder("Ingresá tu clave").fill("ClienteQA123!");
     await page.getByRole("button", { name: /Iniciar sesión/i }).click();
     await page.getByText("Tu usuario no tiene permisos de administrador.").waitFor({ timeout: 15000 });
+  });
+}
 
-    // C. Login admin_qa con toggle de clave
-    await page.getByPlaceholder("Ej: nico.admin").fill("admin_qa");
-    const passInput = page.getByPlaceholder("Ingresá tu clave");
-    await passInput.fill("AdminQA123!");
-    await page.getByRole("button", { name: "Mostrar clave" }).click();
-    assert.equal(await passInput.getAttribute("type"), "text");
-    await page.getByRole("button", { name: "Ocultar clave" }).click();
-    assert.equal(await passInput.getAttribute("type"), "password");
-    await page.getByRole("button", { name: /Iniciar sesión/i }).click();
+async function runE2eAdminUsers() {
+  console.log("5b. Playwright: login admin_qa y CRUD de usuarios...");
+  await withBrowserAndServer(async (page) => {
+    await loginAsAdmin(page);
 
-    await page.getByText("@admin_qa").waitFor({ timeout: 15000 });
-
-    // D. Gestión de Usuarios (crear, editar, cambiar clave, borrar sin afectar contenido)
     await page.getByRole("button", { name: /Usuarios/i }).first().click();
     await page.getByText("Gestión de Usuarios Administradores").waitFor({ timeout: 10000 });
 
@@ -325,7 +337,6 @@ async function runPlaywrightChecks() {
     await page.getByRole("button", { name: /Crear Usuario/i }).click();
     await page.getByText("@qa_editor").waitFor({ timeout: 10000 });
 
-    // Verificar en DB que el producto sigue intacto y editar qa_editor
     const qaRow = page.locator("div.divide-y > div", { hasText: "@qa_editor" });
     await qaRow.getByRole("button", { name: /Editar/i }).click();
     await page.getByPlaceholder("Ej: María Gómez").fill("QA Editor Actualizado");
@@ -333,19 +344,22 @@ async function runPlaywrightChecks() {
     await page.getByRole("button", { name: /Guardar Cambios/i }).click();
     await page.getByText("QA Editor Actualizado").waitFor({ timeout: 10000 });
 
-    // Eliminar qa_editor
     page.once("dialog", (dialog) => dialog.accept());
     const qaRowUpdated = page.locator("div.divide-y > div", { hasText: "@qa_editor" });
     await qaRowUpdated.getByRole("button", { name: /Eliminar/i }).click();
     await page.getByText("@qa_editor").waitFor({ state: "detached", timeout: 10000 });
+  });
+}
 
-    // E. Verificar Media Library accesible para admin
+async function runE2eAdminContent() {
+  console.log("5c. Playwright: Media Library y Proveedores/Productos...");
+  await withBrowserAndServer(async (page) => {
+    await loginAsAdmin(page);
+
     await page.getByRole("button", { name: /Biblioteca Multimedia/i }).first().click();
     await page.getByText("foto-ci.webp").waitFor({ timeout: 10000 });
 
-    // F. Si existe Proveedores (rama integrada), probar CRUD + asignación a producto + filtro
     if (hasSuppliers) {
-      console.log("6. Probando Proveedores y asignación a producto en Playwright...");
       await page.getByRole("button", { name: /Proveedores/i }).first().click();
       await page.getByText("Catálogo de Proveedores").waitFor({ timeout: 10000 });
 
@@ -355,7 +369,6 @@ async function runPlaywrightChecks() {
       await page.getByRole("button", { name: /Crear Proveedor/i }).click();
       await page.getByText("Proveedor CI").waitFor({ timeout: 10000 });
 
-      // Ir a Productos, editar Silla QA Nórdica y asignar Proveedor CI
       await page.getByRole("button", { name: /Productos/i }).first().click();
       await page.getByText("Silla QA Nórdica").waitFor({ timeout: 10000 });
       const prodRow = page.locator("tr", { hasText: "Silla QA Nórdica" });
@@ -366,7 +379,6 @@ async function runPlaywrightChecks() {
       await page.getByRole("button", { name: /Guardar Producto/i }).click();
       await page.waitForTimeout(1000);
 
-      // Verificar persistencia en Postgres real
       const { data: updatedProd, error: checkSupErr } = await adminClient
         .from("products")
         .select("supplier_id")
@@ -376,19 +388,19 @@ async function runPlaywrightChecks() {
       assert.ok(updatedProd?.supplier_id, "supplier_id debe persistir en Postgres");
     }
 
-    // Verificar que el producto sigue intacto después de borrar usuario
     const { data: finalProd } = await adminClient
       .from("products")
       .select("id,title")
       .eq("id", "prod-ci-1")
       .single();
     assert.equal(finalProd?.title, "Silla QA Nórdica");
+  });
+}
 
-    console.log("Todas las verificaciones E2E y de seguridad pasaron correctamente.");
-  } finally {
-    await browser.close();
-    server.close();
-  }
+async function runPlaywrightChecks() {
+  await runE2eStoreAndNonAdmin();
+  await runE2eAdminUsers();
+  await runE2eAdminContent();
 }
 
 const mode = process.argv[2] || "all";
@@ -416,6 +428,12 @@ if (mode === "all" || mode === "--non-admin-storage") {
 if (mode === "all" || mode === "--non-admin-fn") {
   await runNonAdminFnChecks();
 }
-if (mode === "all" || mode === "--e2e-only") {
-  await runPlaywrightChecks();
+if (mode === "all" || mode === "--e2e-store") {
+  await runE2eStoreAndNonAdmin();
+}
+if (mode === "all" || mode === "--e2e-admin-users") {
+  await runE2eAdminUsers();
+}
+if (mode === "all" || mode === "--e2e-admin-content") {
+  await runE2eAdminContent();
 }

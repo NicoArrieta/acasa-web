@@ -159,7 +159,14 @@ jobs:
           done
           node scripts/ci-supabase-e2e.mjs --non-admin-fn
 
-      - name: Run Playwright E2E suite against out/ and local Supabase
+      - name: Playwright E2E — public store & non-admin rejection
+        env:
+          SUPABASE_URL: ${{ env.API_URL }}
+          SUPABASE_ANON_KEY: ${{ env.ANON_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ env.SERVICE_ROLE_KEY }}
+        run: node scripts/ci-supabase-e2e.mjs --e2e-store
+
+      - name: Playwright E2E — admin login & users CRUD
         env:
           SUPABASE_URL: ${{ env.API_URL }}
           SUPABASE_ANON_KEY: ${{ env.ANON_KEY }}
@@ -175,7 +182,14 @@ jobs:
             fi
             sleep 2
           done
-          node scripts/ci-supabase-e2e.mjs --e2e-only
+          node scripts/ci-supabase-e2e.mjs --e2e-admin-users
+
+      - name: Playwright E2E — media & suppliers & products persistence
+        env:
+          SUPABASE_URL: ${{ env.API_URL }}
+          SUPABASE_ANON_KEY: ${{ env.ANON_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ env.SERVICE_ROLE_KEY }}
+        run: node scripts/ci-supabase-e2e.mjs --e2e-admin-content
 
       - name: Dump Edge Function logs on failure
         if: failure()
