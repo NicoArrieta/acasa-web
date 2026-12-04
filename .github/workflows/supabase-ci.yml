@@ -78,7 +78,14 @@ jobs:
           npm install --no-save playwright
           npx playwright install chromium
 
-      - name: Run Supabase RLS + Edge Function API checks
+      - name: Verify signup blocked & seed synthetic data
+        env:
+          SUPABASE_URL: ${{ env.API_URL }}
+          SUPABASE_ANON_KEY: ${{ env.ANON_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ env.SERVICE_ROLE_KEY }}
+        run: node scripts/ci-supabase-e2e.mjs --seed
+
+      - name: Verify anon RLS & Edge Function rejection
         env:
           SUPABASE_URL: ${{ env.API_URL }}
           SUPABASE_ANON_KEY: ${{ env.ANON_KEY }}
@@ -91,17 +98,31 @@ jobs:
           for i in $(seq 1 45); do
             STATUS=$(curl -s -o /dev/null -w "%{http_code}" -X OPTIONS "${API_URL}/functions/v1/admin-users" || true)
             if [ "$STATUS" = "200" ] || [ "$STATUS" = "204" ]; then
-              echo "Edge Function admin-users ready (HTTP $STATUS)"
               READY=1
               break
             fi
             sleep 2
           done
-          if [ "$READY" != "1" ]; then
-            cat /tmp/functions-serve.log
-            exit 1
-          fi
-          node scripts/ci-supabase-e2e.mjs --api-only
+          [ "$READY" = "1" ] || (cat /tmp/functions-serve.log && exit 1)
+          node scripts/ci-supabase-e2e.mjs --anon
+
+      - name: Verify non-admin authenticated RLS & Edge Function rejection
+        env:
+          SUPABASE_URL: ${{ env.API_URL }}
+          SUPABASE_ANON_KEY: ${{ env.ANON_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ env.SERVICE_ROLE_KEY }}
+        run: |
+          env -u SUPABASE_URL -u SUPABASE_ANON_KEY -u SUPABASE_SERVICE_ROLE_KEY supabase functions serve --no-verify-jwt > /tmp/functions-serve-nonadmin.log 2>&1 &
+          FN_PID=$!
+          trap "kill $FN_PID 2>/dev/null || true" EXIT
+          for i in $(seq 1 45); do
+            STATUS=$(curl -s -o /dev/null -w "%{http_code}" -X OPTIONS "${API_URL}/functions/v1/admin-users" || true)
+            if [ "$STATUS" = "200" ] || [ "$STATUS" = "204" ]; then
+              break
+            fi
+            sleep 2
+          done
+          node scripts/ci-supabase-e2e.mjs --non-admin
 
       - name: Run Playwright E2E suite against out/ and local Supabase
         env:

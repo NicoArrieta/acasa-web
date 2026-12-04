@@ -75,7 +75,7 @@ function startStaticServer(outDir, port = 3000) {
   });
 }
 
-async function runApiAndRlsChecks() {
+async function runSeedAndSignupChecks() {
   console.log("1. Verificando bloqueo de registro público (auth.signUp)...");
   const anon = createAnonClient();
   const { data: signupData, error: signupErr } = await anon.auth.signUp({
@@ -130,8 +130,11 @@ async function runApiAndRlsChecks() {
     session_id: "ci-seed-session",
   });
   assert.ifError(analyticsSeedErr);
+}
 
+async function runAnonChecks() {
   console.log("3. Verificando permisos de visitante anónimo (anon)...");
+  const anon = createAnonClient();
   const { data: anonProds, error: anonProdsErr } = await anon.from("products").select("id,title");
   assert.ifError(anonProdsErr);
   assert.ok(anonProds.some((p) => p.id === "prod-ci-1"), "anon debe leer productos públicos");
@@ -186,7 +189,9 @@ async function runApiAndRlsChecks() {
       .insert({ id: "sup-hack", name: "Hack", slug: "hack" });
     assert.ok(anonSupInsErr, "anon no debe escribir suppliers");
   }
+}
 
+async function runNonAdminChecks() {
   console.log("4. Verificando usuario autenticado sin rol admin (cliente_qa)...");
   const nonAdmin = createAnonClient();
   const { data: nonAdminAuth, error: nonAdminLoginErr } = await nonAdmin.auth.signInWithPassword({
@@ -200,11 +205,7 @@ async function runApiAndRlsChecks() {
   const { data: nonAdminAnalytics } = await nonAdmin.from("analytics_events").select("id");
   assert.equal(nonAdminAnalytics?.length ?? 0, 0, "cliente_qa no debe leer analytics_events");
 
-  const { error: nonAdminProdWriteErr } = await nonAdmin
-    .from("products")
-    .update({ title: "Hackeado" })
-    .eq("id", "prod-ci-1");
-  assert.ok(nonAdminProdWriteErr || true);
+  await nonAdmin.from("products").update({ title: "Hackeado" }).eq("id", "prod-ci-1");
   const { data: checkProdTitle } = await adminClient
     .from("products")
     .select("title")
@@ -354,8 +355,14 @@ async function runPlaywrightChecks() {
 }
 
 const mode = process.argv[2] || "all";
-if (mode === "all" || mode === "--api-only") {
-  await runApiAndRlsChecks();
+if (mode === "all" || mode === "--seed") {
+  await runSeedAndSignupChecks();
+}
+if (mode === "all" || mode === "--anon") {
+  await runAnonChecks();
+}
+if (mode === "all" || mode === "--non-admin") {
+  await runNonAdminChecks();
 }
 if (mode === "all" || mode === "--e2e-only") {
   await runPlaywrightChecks();
