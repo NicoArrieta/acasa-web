@@ -60,14 +60,14 @@ jobs:
 
       - name: Serve Edge Function admin-users locally
         run: |
-          nohup supabase functions serve admin-users --no-verify-jwt > /tmp/functions-serve.log 2>&1 &
-          for i in $(seq 1 30); do
+          nohup supabase functions serve --no-verify-jwt > /tmp/functions-serve.log 2>&1 &
+          for i in $(seq 1 45); do
             STATUS=$(curl -s -o /dev/null -w "%{http_code}" -X OPTIONS "${API_URL}/functions/v1/admin-users" || true)
             if [ "$STATUS" = "200" ] || [ "$STATUS" = "204" ]; then
               echo "Edge Function admin-users ready (HTTP $STATUS)"
               exit 0
             fi
-            sleep 1
+            sleep 2
           done
           cat /tmp/functions-serve.log
           exit 1
