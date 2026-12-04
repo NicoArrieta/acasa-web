@@ -1,0 +1,99 @@
+import type { Product, Supplier } from "./types";
+
+/**
+ * Normaliza un nombre de proveedor para comparaciones de unicidad (trim + minúsculas).
+ */
+export function normalizeSupplierName(name: string): string {
+  return name.trim().toLowerCase();
+}
+
+/**
+ * Genera un slug URL-safe a partir del nombre del proveedor.
+ */
+export function slugifySupplierName(name: string): string {
+  return name
+    .trim()
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
+/**
+ * Valida que el nombre de proveedor sea obligatorio y no duplique otro existente
+ * (comparando por nombre normalizado y slug), excluyendo opcionalmente `excludeId`.
+ */
+export function validateSupplierName(
+  name: string,
+  existingSuppliers: Supplier[],
+  excludeId?: string
+): { valid: boolean; error?: string; trimmedName: string; slug: string } {
+  const trimmedName = name.trim();
+  if (!trimmedName) {
+    return { valid: false, error: "El nombre del proveedor es obligatorio.", trimmedName: "", slug: "" };
+  }
+
+  const normalized = normalizeSupplierName(trimmedName);
+  const slug = slugifySupplierName(trimmedName);
+  if (!slug) {
+    return {
+      valid: false,
+      error: "El nombre del proveedor debe incluir al menos una letra o número.",
+      trimmedName,
+      slug: "",
+    };
+  }
+
+  const duplicate = existingSuppliers.find((s) => {
+    if (excludeId && s.id === excludeId) return false;
+    return normalizeSupplierName(s.name) === normalized || s.slug === slug;
+  });
+
+  if (duplicate) {
+    return {
+      valid: false,
+      error: `Ya existe un proveedor llamado "${duplicate.name}".`,
+      trimmedName,
+      slug,
+    };
+  }
+
+  return { valid: true, trimmedName, slug };
+}
+
+/**
+ * Filtra el listado de productos del panel /admin por categoría, subcategoría, proveedor y búsqueda.
+ */
+export function filterAdminProducts(
+  products: Product[],
+  filters: {
+    category?: string;
+    subcategory?: string;
+    supplierId?: string;
+    search?: string;
+  }
+): Product[] {
+  const cat = filters.category || "all";
+  const subcat = filters.subcategory || "all";
+  const sup = filters.supplierId || "all";
+  const q = (filters.search || "").trim().toLowerCase();
+
+  return products.filter((p) => {
+    if (cat !== "all") {
+      const matchCat = p.category === cat || (p.categories && p.categories.includes(cat));
+      if (!matchCat) return false;
+    }
+    if (subcat !== "all") {
+      const matchSub = p.subcategory === subcat || (p.subcategories && p.subcategories.includes(subcat));
+      if (!matchSub) return false;
+    }
+    if (sup !== "all") {
+      if (p.supplierId !== sup) return false;
+    }
+    if (q) {
+      return p.title.toLowerCase().includes(q) || Boolean(p.sku?.toLowerCase().includes(q));
+    }
+    return true;
+  });
+}

@@ -90,6 +90,7 @@ export interface Product {
   isNewArrival?: boolean;
   entrega48hs?: boolean;
   linea?: "practica" | "premium" | "ambas";
+  supplierId?: string | null;
   productType?: "simple" | "variable";
   attributes?: ProductAttributeSelection[];
   productVariations?: ProductVariationItem[];
@@ -119,6 +120,16 @@ export interface Category {
   name: string;
   image?: string;
   subcategories?: { slug: string; name: string }[];
+}
+
+export interface Supplier {
+  id: string;
+  name: string;
+  slug: string;
+  contact?: string;
+  notes?: string;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export interface CartItem {
