@@ -191,8 +191,7 @@ async function runAnonChecks() {
   }
 }
 
-async function runNonAdminDbChecks() {
-  console.log("4a. Verificando RLS de DB/Storage para usuario autenticado sin rol admin (cliente_qa)...");
+async function signInNonAdmin() {
   const nonAdmin = createAnonClient();
   const { data: nonAdminAuth, error: nonAdminLoginErr } = await nonAdmin.auth.signInWithPassword({
     email: "cliente_qa@admin.acasa.internal",
@@ -200,6 +199,12 @@ async function runNonAdminDbChecks() {
   });
   assert.ifError(nonAdminLoginErr);
   assert.ok(nonAdminAuth.session?.access_token, "cliente_qa debe obtener sesión para probar rechazo");
+  return { nonAdmin, jwt: nonAdminAuth.session.access_token };
+}
+
+async function runNonAdminCoreChecks() {
+  console.log("4a. Verificando login + analytics + products para cliente_qa...");
+  const { nonAdmin } = await signInNonAdmin();
 
   const { data: nonAdminAnalytics } = await nonAdmin.from("analytics_events").select("id");
   assert.equal(nonAdminAnalytics?.length ?? 0, 0, "cliente_qa no debe leer analytics_events");
@@ -212,23 +217,31 @@ async function runNonAdminDbChecks() {
     .single();
   assert.equal(checkProdTitle.title, "Silla QA Nórdica", "cliente_qa no debe poder modificar products");
 
-  const { error: nonAdminMediaWriteErr } = await nonAdmin.from("media_library").insert({
-    name: "hack2.webp",
-    url: "https://example.com/hack2.webp",
-  });
-  assert.ok(nonAdminMediaWriteErr, "cliente_qa no debe poder insertar en media_library");
-
-  const { error: nonAdminStorageErr } = await nonAdmin.storage
-    .from("media")
-    .upload("hack-client.txt", Buffer.from("hack"), { contentType: "text/plain" });
-  assert.ok(nonAdminStorageErr, "cliente_qa no debe poder subir al bucket media");
-
   if (hasSuppliers) {
     const { error: nonAdminSupInsErr } = await nonAdmin
       .from("suppliers")
       .insert({ id: "sup-hack-2", name: "Hack 2", slug: "hack-2" });
     assert.ok(nonAdminSupInsErr, "cliente_qa no debe poder escribir suppliers");
   }
+}
+
+async function runNonAdminMediaChecks() {
+  console.log("4b. Verificando media_library para cliente_qa...");
+  const { nonAdmin } = await signInNonAdmin();
+  const { error: nonAdminMediaWriteErr } = await nonAdmin.from("media_library").insert({
+    name: "hack2.webp",
+    url: "https://example.com/hack2.webp",
+  });
+  assert.ok(nonAdminMediaWriteErr, "cliente_qa no debe poder insertar en media_library");
+}
+
+async function runNonAdminStorageChecks() {
+  console.log("4c. Verificando storage bucket media para cliente_qa...");
+  const { nonAdmin } = await signInNonAdmin();
+  const { error: nonAdminStorageErr } = await nonAdmin.storage
+    .from("media")
+    .upload("hack-client.txt", Buffer.from("hack"), { contentType: "text/plain" });
+  assert.ok(nonAdminStorageErr, "cliente_qa no debe poder subir al bucket media");
 }
 
 async function runNonAdminFnChecks() {
@@ -377,8 +390,14 @@ if (mode === "all" || mode === "--seed") {
 if (mode === "all" || mode === "--anon") {
   await runAnonChecks();
 }
-if (mode === "all" || mode === "--non-admin-db") {
-  await runNonAdminDbChecks();
+if (mode === "all" || mode === "--non-admin-core") {
+  await runNonAdminCoreChecks();
+}
+if (mode === "all" || mode === "--non-admin-media") {
+  await runNonAdminMediaChecks();
+}
+if (mode === "all" || mode === "--non-admin-storage") {
+  await runNonAdminStorageChecks();
 }
 if (mode === "all" || mode === "--non-admin-fn") {
   await runNonAdminFnChecks();
