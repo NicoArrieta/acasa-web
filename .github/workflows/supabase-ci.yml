@@ -84,7 +84,7 @@ jobs:
           SUPABASE_ANON_KEY: ${{ env.ANON_KEY }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ env.SERVICE_ROLE_KEY }}
         run: |
-          supabase functions serve --no-verify-jwt > /tmp/functions-serve.log 2>&1 &
+          env -u SUPABASE_URL -u SUPABASE_ANON_KEY -u SUPABASE_SERVICE_ROLE_KEY supabase functions serve --no-verify-jwt > /tmp/functions-serve.log 2>&1 &
           FN_PID=$!
           trap "kill $FN_PID 2>/dev/null || true" EXIT
           READY=0
@@ -109,7 +109,7 @@ jobs:
           SUPABASE_ANON_KEY: ${{ env.ANON_KEY }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ env.SERVICE_ROLE_KEY }}
         run: |
-          supabase functions serve --no-verify-jwt > /tmp/functions-serve-e2e.log 2>&1 &
+          env -u SUPABASE_URL -u SUPABASE_ANON_KEY -u SUPABASE_SERVICE_ROLE_KEY supabase functions serve --no-verify-jwt > /tmp/functions-serve-e2e.log 2>&1 &
           FN_PID=$!
           trap "kill $FN_PID 2>/dev/null || true" EXIT
           for i in $(seq 1 45); do
