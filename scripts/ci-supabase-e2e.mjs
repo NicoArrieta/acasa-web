@@ -303,7 +303,7 @@ async function runPlaywrightChecks() {
     assert.equal(await page.locator("text=@qa_editor").count(), 0, "qa_editor debe haberse eliminado");
 
     // E. Verificar Media Library accesible para admin
-    await page.getByRole("button", { name: /Media/i }).first().click();
+    await page.getByRole("button", { name: /Biblioteca Multimedia/i }).first().click();
     await page.getByText("foto-ci.webp").waitFor({ timeout: 10000 });
 
     // F. Si existe Proveedores (rama integrada), probar CRUD + asignación a producto + filtro
