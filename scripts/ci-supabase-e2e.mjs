@@ -353,5 +353,10 @@ async function runPlaywrightChecks() {
   }
 }
 
-await runApiAndRlsChecks();
-await runPlaywrightChecks();
+const mode = process.argv[2] || "all";
+if (mode === "all" || mode === "--api-only") {
+  await runApiAndRlsChecks();
+}
+if (mode === "all" || mode === "--e2e-only") {
+  await runPlaywrightChecks();
+}
