@@ -26,7 +26,6 @@ export default function SupplierSelectorField({
   // Quick create modal state (stays inside product edit without losing unsaved changes)
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [newName, setNewName] = useState("");
-  const [newContact, setNewContact] = useState("");
   const [createError, setCreateError] = useState<string | null>(null);
   const [isCreating, setIsCreating] = useState(false);
 
@@ -45,12 +44,11 @@ export default function SupplierSelectorField({
   const filteredSuppliers = suppliers.filter((s) => {
     const q = searchQuery.trim().toLowerCase();
     if (!q) return true;
-    return s.name.toLowerCase().includes(q) || (s.contact && s.contact.toLowerCase().includes(q));
+    return s.name.toLowerCase().includes(q);
   });
 
   const handleOpenCreateModal = () => {
     setNewName("");
-    setNewContact("");
     setCreateError(null);
     setIsOpen(false);
     setIsCreateModalOpen(true);
@@ -71,7 +69,6 @@ export default function SupplierSelectorField({
     try {
       const res = await createSupplierInSupabase({
         name: newName,
-        contact: newContact,
       });
       if (!res.success || !res.data) {
         setCreateError(res.error || "No se pudo crear el proveedor.");
@@ -182,9 +179,6 @@ export default function SupplierSelectorField({
                     >
                       <div className="min-w-0 pr-2">
                         <span className="block truncate">{sup.name}</span>
-                        {sup.contact && (
-                          <span className="block text-[10px] text-gray-400 truncate">{sup.contact}</span>
-                        )}
                       </div>
                       {isSelected && <Check size={14} className="text-[#FC7D00] flex-shrink-0" />}
                     </button>
@@ -241,19 +235,6 @@ export default function SupplierSelectorField({
                   }}
                   placeholder="Ej: Carpintería Andes"
                   className="w-full p-3 border border-gray-200 rounded-xl outline-none focus:border-black bg-gray-50/40 focus:bg-white font-medium"
-                />
-              </div>
-
-              <div>
-                <label className="block font-semibold text-gray-700 mb-1.5 uppercase tracking-wider text-[11px]">
-                  Contacto (opcional)
-                </label>
-                <input
-                  type="text"
-                  value={newContact}
-                  onChange={(e) => setNewContact(e.target.value)}
-                  placeholder="Teléfono, email o referente"
-                  className="w-full p-3 border border-gray-200 rounded-xl outline-none focus:border-black bg-gray-50/40 focus:bg-white"
                 />
               </div>
 

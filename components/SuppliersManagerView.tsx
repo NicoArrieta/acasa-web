@@ -258,19 +258,6 @@ export default function SuppliersManagerView() {
 
               <div>
                 <label className="block font-semibold text-gray-700 mb-1.5 uppercase tracking-wider text-[11px]">
-                  Contacto (opcional)
-                </label>
-                <input
-                  type="text"
-                  value={editingSupplier.contact || ""}
-                  onChange={(e) => setEditingSupplier({ ...editingSupplier, contact: e.target.value })}
-                  placeholder="Teléfono, email o referente"
-                  className="w-full p-3 border border-gray-200 rounded-xl outline-none focus:border-black bg-gray-50/40 focus:bg-white"
-                />
-              </div>
-
-              <div>
-                <label className="block font-semibold text-gray-700 mb-1.5 uppercase tracking-wider text-[11px]">
                   Notas internas (opcional)
                 </label>
                 <textarea
@@ -340,11 +327,6 @@ export default function SuppliersManagerView() {
                     </span>
                   </div>
 
-                  {sup.contact && (
-                    <p className="text-xs text-gray-600 truncate">
-                      <span className="font-semibold text-gray-500">Contacto:</span> {sup.contact}
-                    </p>
-                  )}
                   {sup.notes && (
                     <p className="text-xs text-gray-500 line-clamp-2">{sup.notes}</p>
                   )}
