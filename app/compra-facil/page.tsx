@@ -4,7 +4,7 @@ import React, { Suspense } from "react";
 import Link from "next/link";
 import HeroSlider from "@/components/HeroSlider";
 import ProductsCatalog from "@/components/ProductsCatalog";
-import { ArrowRight, ChevronRight } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 
 export default function CompraFacilPage() {
   return (
@@ -52,13 +52,6 @@ export default function CompraFacilPage() {
                     precio-calidad.
                   </p>
                 </div>
-                <Link
-                  href="/productos?linea=practica"
-                  className="inline-flex items-center text-[3.2vw] sm:text-[1.4vw] lg:text-[0.85vw] font-semibold text-[#c25e1a] hover:text-[#9e460e] uppercase tracking-wider transition-colors pb-[0.5vh] border-b-2 border-[#c25e1a] flex-shrink-0"
-                >
-                  <span>Ver Catálogo Completo</span>
-                  <ArrowRight className="w-[3.6vw] sm:w-[1.6vw] lg:w-[0.9vw] h-[3.6vw] sm:h-[1.6vw] lg:h-[0.9vw] ml-[0.5vw]" />
-                </Link>
               </div>
             }
           />

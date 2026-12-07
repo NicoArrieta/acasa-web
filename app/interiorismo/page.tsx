@@ -76,13 +76,6 @@ export default function InteriorismoPage() {
                     <span>Quiero asesoramiento</span>
                     <ArrowRight className="w-[3.6vw] sm:w-[1.6vw] lg:w-[0.9vw] h-[3.6vw] sm:h-[1.6vw] lg:h-[0.9vw] ml-[0.5vw]" />
                   </a>
-                  <Link
-                    href="/productos?linea=premium"
-                    className="inline-flex items-center text-[3.2vw] sm:text-[1.4vw] lg:text-[0.85vw] font-semibold text-gray-600 hover:text-black uppercase tracking-wider transition-colors pb-[0.5vh] border-b-2 border-transparent hover:border-black flex-shrink-0"
-                  >
-                    <span>Ver Catálogo Completo</span>
-                    <ArrowRight className="w-[3.6vw] sm:w-[1.6vw] lg:w-[0.9vw] h-[3.6vw] sm:h-[1.6vw] lg:h-[0.9vw] ml-[0.5vw]" />
-                  </Link>
                 </div>
               </div>
             }
