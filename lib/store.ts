@@ -233,6 +233,35 @@ export function mapProductToSupabaseRow(p: Product): any {
   };
 }
 
+export const COLCHONES_SUBCATS = [
+  "colchones",
+  "conjuntos-de-colchon-y-sommier",
+  "bases-de-sommier",
+];
+
+export const PILL_CATEGORY_MAP: Record<string, string[]> = {
+  deco: ["deco", "decoracion", "iluminacion", "alfombras-y-textiles"],
+  comedor: [
+    "comedor",
+    "sillas",
+    "mesas-de-comedor",
+    "juegos-de-comedor",
+    "banquetas",
+    "bases-y-tapas-de-mesa",
+    "barras",
+  ],
+  living: [
+    "living",
+    "sillones-y-sofas",
+    "mesas-de-living",
+    "recibidores",
+    "estanterias-y-bibliotecas",
+    "muebles-de-guardado",
+  ],
+  "muebles-tv": ["muebles-tv", "muebles-de-tv"],
+  exterior: ["exterior"],
+};
+
 const CATALOG_LITE_COLUMNS =
   "id,slug,title,sku,short_description,regular_price,sale_price,category,categories,subcategory,subcategories,linea,stock,featured,is_new_arrival,entrega48hs,product_type,images,dimensions,created_at,updated_at";
 const CACHE_TTL_MS = 5 * 60 * 1000;
@@ -243,6 +272,294 @@ let memoryFullProductsCache: Product[] | null = null;
 let memoryFullProductsFetchedAt = 0;
 let inFlightLitePromise: Promise<Product[]> | null = null;
 let inFlightFullPromise: Promise<Product[]> | null = null;
+
+const productBySlugCache = new Map<string, Product>();
+const inFlightSlugPromises = new Map<string, Promise<Product | null>>();
+
+export interface CatalogPageParams {
+  page: number;
+  pageSize?: number;
+  category?: string;
+  subcategory?: string;
+  linea?: string;
+  only48hs?: boolean;
+  search?: string;
+  sortBy?: string;
+  minPrice?: number;
+  maxPrice?: number;
+  isPriceFilterActive?: boolean;
+}
+
+export interface CatalogPageResult {
+  items: Product[];
+  totalCount: number;
+}
+
+const catalogPageCache = new Map<string, { data: CatalogPageResult; fetchedAt: number }>();
+const inFlightPagePromises = new Map<string, Promise<CatalogPageResult>>();
+let memoryPriceBounds: { minBound: number; maxBound: number } | null = null;
+let inFlightBoundsPromise: Promise<{ minBound: number; maxBound: number }> | null = null;
+
+function rememberProductsBySlug(list: Product[]): void {
+  for (const p of list) {
+    if (p.slug) productBySlugCache.set(p.slug, p);
+  }
+}
+
+export function getCachedProductBySlug(slug: string): Product | null {
+  if (!slug) return null;
+  const direct = productBySlugCache.get(slug);
+  if (direct) return direct;
+  if (memoryFullProductsCache) {
+    const f = memoryFullProductsCache.find((p) => p.slug === slug);
+    if (f) return f;
+  }
+  if (memoryProductsCache) {
+    const f = memoryProductsCache.find((p) => p.slug === slug);
+    if (f) return f;
+  }
+  return INITIAL_PRODUCTS.find((p) => p.slug === slug) || null;
+}
+
+function buildCatalogPageKey(params: CatalogPageParams): string {
+  return JSON.stringify({
+    page: params.page,
+    pageSize: params.pageSize || 16,
+    category: params.category || "todas",
+    subcategory: params.subcategory || "",
+    linea: params.linea || "",
+    only48hs: Boolean(params.only48hs),
+    search: (params.search || "").trim().toLowerCase(),
+    sortBy: params.sortBy || "featured",
+    minPrice: params.isPriceFilterActive ? params.minPrice : null,
+    maxPrice: params.isPriceFilterActive ? params.maxPrice : null,
+  });
+}
+
+export function getCachedCatalogPage(params: CatalogPageParams): CatalogPageResult | null {
+  const key = buildCatalogPageKey(params);
+  const hit = catalogPageCache.get(key);
+  if (hit && Date.now() - hit.fetchedAt < CACHE_TTL_MS) {
+    return hit.data;
+  }
+  if (typeof window !== "undefined") {
+    try {
+      const raw = sessionStorage.getItem(`acasa_pg_${key}`);
+      if (raw) {
+        const parsed = JSON.parse(raw) as { data: CatalogPageResult; fetchedAt: number };
+        if (parsed?.data?.items && Date.now() - parsed.fetchedAt < CACHE_TTL_MS) {
+          catalogPageCache.set(key, parsed);
+          rememberProductsBySlug(parsed.data.items);
+          return parsed.data;
+        }
+      }
+    } catch {}
+  }
+  return null;
+}
+
+export async function fetchCatalogPage(params: CatalogPageParams): Promise<CatalogPageResult> {
+  const cached = getCachedCatalogPage(params);
+  if (cached) return cached;
+
+  const key = buildCatalogPageKey(params);
+  const existing = inFlightPagePromises.get(key);
+  if (existing) return existing;
+
+  const pageSize = params.pageSize || 16;
+  const page = Math.max(1, params.page || 1);
+  const from = (page - 1) * pageSize;
+  const to = from + pageSize - 1;
+
+  const promise = (async (): Promise<CatalogPageResult> => {
+    try {
+      let query = supabase
+        .from("products")
+        .select(CATALOG_LITE_COLUMNS, { count: "exact" })
+        .neq("title", "Producto");
+
+      // Linea filter
+      if (params.linea && params.linea !== "todas") {
+        if (params.linea === "practica") {
+          query = query.in("linea", ["practica", "ambas"]);
+        } else if (params.linea === "premium") {
+          query = query.in("linea", ["premium", "ambas"]);
+        } else {
+          query = query.eq("linea", params.linea);
+        }
+      }
+
+      // 48hs filter
+      if (params.only48hs) {
+        query = query.eq("entrega48hs", true);
+      }
+
+      // Category filter
+      const cat = params.category || "todas";
+      if (cat !== "todas") {
+        if (cat === "colchones") {
+          query = query.or(
+            `category.eq.colchones,and(category.eq.dormitorio,subcategory.in.(${COLCHONES_SUBCATS.join(",")}))`
+          );
+        } else if (cat === "dormitorio") {
+          query = query
+            .eq("category", "dormitorio")
+            .not("subcategory", "in", `(${COLCHONES_SUBCATS.join(",")})`);
+        } else if (PILL_CATEGORY_MAP[cat]) {
+          query = query.in("category", PILL_CATEGORY_MAP[cat]);
+        } else {
+          query = query.eq("category", cat);
+        }
+      }
+
+      // Subcategory filter
+      if (params.subcategory) {
+        const sub = params.subcategory;
+        if (PILL_CATEGORY_MAP[cat]?.includes(sub)) {
+          query = query.eq("category", sub);
+        } else {
+          query = query.eq("subcategory", sub);
+        }
+      }
+
+      // Search filter
+      const rawSearch = (params.search || "").trim();
+      if (rawSearch) {
+        const safe = rawSearch.replace(/[(),%]/g, " ").trim();
+        if (safe) {
+          query = query.or(
+            `title.ilike.%${safe}%,sku.ilike.%${safe}%,short_description.ilike.%${safe}%`
+          );
+        }
+      }
+
+      // Price filter
+      if (params.isPriceFilterActive && params.minPrice !== undefined && params.maxPrice !== undefined) {
+        query = query
+          .gt("regular_price", 0)
+          .gte("regular_price", params.minPrice)
+          .lte("regular_price", params.maxPrice);
+      } else if (params.sortBy === "price-asc") {
+        query = query.gt("regular_price", 0);
+      }
+
+      // Sort
+      if (params.sortBy === "price-asc") {
+        query = query.order("regular_price", { ascending: true }).order("id", { ascending: true });
+      } else if (params.sortBy === "price-desc") {
+        query = query.order("regular_price", { ascending: false }).order("id", { ascending: true });
+      } else if (params.sortBy === "newest") {
+        query = query.order("created_at", { ascending: false }).order("id", { ascending: true });
+      } else {
+        query = query.order("featured", { ascending: false }).order("id", { ascending: true });
+      }
+
+      const { data, count, error } = await query.range(from, to);
+      if (error) throw error;
+
+      const items = (data || []).map(mapSupabaseRowToProduct);
+      rememberProductsBySlug(items);
+      const result: CatalogPageResult = {
+        items,
+        totalCount: count ?? items.length,
+      };
+      const entry = { data: result, fetchedAt: Date.now() };
+      catalogPageCache.set(key, entry);
+      if (typeof window !== "undefined") {
+        try {
+          sessionStorage.setItem(`acasa_pg_${key}`, JSON.stringify(entry));
+        } catch {}
+      }
+      return result;
+    } catch (err) {
+      console.error("Failed to fetch paginated catalog:", err);
+      return { items: [], totalCount: 0 };
+    }
+  })().finally(() => {
+    inFlightPagePromises.delete(key);
+  });
+
+  inFlightPagePromises.set(key, promise);
+  return promise;
+}
+
+export async function fetchCatalogPriceBounds(): Promise<{ minBound: number; maxBound: number }> {
+  if (memoryPriceBounds) return memoryPriceBounds;
+  if (inFlightBoundsPromise) return inFlightBoundsPromise;
+
+  inFlightBoundsPromise = (async () => {
+    try {
+      const [minRes, maxRes] = await Promise.all([
+        supabase
+          .from("products")
+          .select("regular_price")
+          .gt("regular_price", 0)
+          .order("regular_price", { ascending: true })
+          .limit(1),
+        supabase
+          .from("products")
+          .select("regular_price")
+          .gt("regular_price", 0)
+          .order("regular_price", { ascending: false })
+          .limit(1),
+      ]);
+      const minVal = Number(minRes.data?.[0]?.regular_price ?? 0);
+      const maxVal = Number(maxRes.data?.[0]?.regular_price ?? 5000000);
+      const bounds = {
+        minBound: Math.floor(minVal / 10000) * 10000,
+        maxBound: Math.max(100000, Math.ceil(maxVal / 10000) * 10000),
+      };
+      memoryPriceBounds = bounds;
+      return bounds;
+    } catch {
+      return { minBound: 0, maxBound: 5000000 };
+    }
+  })().finally(() => {
+    inFlightBoundsPromise = null;
+  });
+
+  return inFlightBoundsPromise;
+}
+
+export async function fetchRelatedProducts(
+  category: string,
+  linea?: string,
+  excludeId?: string,
+  limit = 4
+): Promise<Product[]> {
+  try {
+    let query = supabase
+      .from("products")
+      .select(CATALOG_LITE_COLUMNS)
+      .neq("title", "Producto");
+
+    if (category) {
+      query = query.eq("category", category);
+    }
+    if (linea === "practica") {
+      query = query.in("linea", ["practica", "ambas"]);
+    } else if (linea === "premium") {
+      query = query.in("linea", ["premium", "ambas"]);
+    }
+    if (excludeId) {
+      query = query.neq("id", excludeId);
+    }
+
+    const { data, error } = await query
+      .order("featured", { ascending: false })
+      .order("id", { ascending: true })
+      .limit(limit);
+
+    if (!error && data && data.length > 0) {
+      const mapped = data.map(mapSupabaseRowToProduct);
+      rememberProductsBySlug(mapped);
+      return mapped;
+    }
+  } catch (err) {
+    console.error("Failed to fetch related products:", err);
+  }
+  return [];
+}
 
 async function fetchProductsFromSupabase(full: boolean): Promise<Product[]> {
   const pageSize = 1000;
@@ -343,34 +660,49 @@ export async function fetchProducts(options?: {
 
 export async function fetchProductBySlug(slug: string): Promise<Product | null> {
   if (!slug) return null;
-  try {
-    const { data, error } = await supabase
-      .from("products")
-      .select("*")
-      .eq("slug", slug)
-      .maybeSingle();
-
-    if (!error && data) {
-      const mapped = mapSupabaseRowToProduct(data);
-      if (memoryProductsCache) {
-        const idx = memoryProductsCache.findIndex((p) => p.slug === slug || p.id === mapped.id);
-        if (idx > -1) {
-          memoryProductsCache[idx] = mapped;
-        } else {
-          memoryProductsCache.unshift(mapped);
-        }
-      }
-      return mapped;
+  const cachedFull =
+    memoryFullProductsCache?.find((p) => p.slug === slug) ||
+    productBySlugCache.get(slug);
+  if (cachedFull && (cachedFull.description || (cachedFull.productType !== "variable" && cachedFull.images?.length))) {
+    // Only skip if full description is already loaded in full cache
+    if (memoryFullProductsCache?.some((p) => p.slug === slug)) {
+      return cachedFull;
     }
-  } catch (err) {
-    console.error("Error fetching single product by slug:", err);
   }
 
-  if (memoryProductsCache) {
-    const found = memoryProductsCache.find((p) => p.slug === slug);
-    if (found) return found;
-  }
-  return INITIAL_PRODUCTS.find((p) => p.slug === slug) || null;
+  const existing = inFlightSlugPromises.get(slug);
+  if (existing) return existing;
+
+  const promise = (async (): Promise<Product | null> => {
+    try {
+      const { data, error } = await supabase
+        .from("products")
+        .select("*")
+        .eq("slug", slug)
+        .maybeSingle();
+
+      if (!error && data) {
+        const mapped = mapSupabaseRowToProduct(data);
+        productBySlugCache.set(slug, mapped);
+        catalogPageCache.clear();
+    if (memoryProductsCache) {
+          const idx = memoryProductsCache.findIndex((p) => p.slug === slug || p.id === mapped.id);
+          if (idx > -1) memoryProductsCache[idx] = mapped;
+          else memoryProductsCache.unshift(mapped);
+        }
+        return mapped;
+      }
+    } catch (err) {
+      console.error("Error fetching single product by slug:", err);
+    }
+
+    return getCachedProductBySlug(slug);
+  })().finally(() => {
+    inFlightSlugPromises.delete(slug);
+  });
+
+  inFlightSlugPromises.set(slug, promise);
+  return promise;
 }
 
 export async function saveProductToSupabase(
@@ -391,7 +723,9 @@ export async function saveProductToSupabase(
 
     const saved = data ? mapSupabaseRowToProduct(data) : product;
 
-    // Update memory cache
+    // Update memory & page caches
+    productBySlugCache.set(saved.slug, saved);
+    catalogPageCache.clear();
     if (!memoryProductsCache) {
       memoryProductsCache = [...INITIAL_PRODUCTS];
     }
@@ -426,6 +760,7 @@ export async function deleteProductFromSupabase(id: string): Promise<{ success: 
       return { success: false, error };
     }
 
+    catalogPageCache.clear();
     if (memoryProductsCache) {
       memoryProductsCache = memoryProductsCache.filter((p) => p.id !== id);
     }

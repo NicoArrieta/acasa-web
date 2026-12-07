@@ -18,10 +18,16 @@ export default function CompraFacilPage() {
       <section id="catalogo-productos" className="w-[90%] mx-auto pt-[2vh]">
         <Suspense
           fallback={
-            <div className="text-center py-[8vh] bg-white rounded-[1vw] border border-gray-200 p-[4vw]">
-              <p className="text-gray-500 text-[3.6vw] sm:text-[1.6vw] lg:text-[1vw]">
-                Cargando catálogo de Línea estándar y práctica...
-              </p>
+            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 py-6 animate-pulse">
+              {Array.from({ length: 8 }).map((_, i) => (
+                <div key={i} className="bg-white rounded-xl border border-gray-100 overflow-hidden">
+                  <div className="aspect-square bg-gray-100" />
+                  <div className="p-4 space-y-2">
+                    <div className="h-4 bg-gray-100 rounded w-3/4 mx-auto" />
+                    <div className="h-4 bg-gray-100 rounded w-1/2 mx-auto" />
+                  </div>
+                </div>
+              ))}
             </div>
           }
         >

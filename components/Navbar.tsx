@@ -6,7 +6,7 @@ import { usePathname, useSearchParams } from "next/navigation";
 import { useCart } from "@/context/CartContext";
 import { CATEGORIES } from "@/lib/data";
 import { Category } from "@/lib/types";
-import { getStoredProducts, fetchProductBySlug, getStoredCategories, fetchCategories } from "@/lib/store";
+import { getCachedProductBySlug, fetchProductBySlug, getStoredCategories, fetchCategories } from "@/lib/store";
 import {
   ShoppingBag,
   Search,
@@ -78,8 +78,7 @@ export default function Navbar() {
           : "";
         const slug = slugFromPath || searchParams?.get("slug") || "";
         if (slug) {
-          const prods = getStoredProducts();
-          const found = prods.find((p) => p.slug === slug);
+          const found = getCachedProductBySlug(slug);
           if (found?.linea === "practica" || found?.linea === "premium") {
             setActiveLine(found.linea);
             try {

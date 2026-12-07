@@ -4,10 +4,10 @@ import React, { useState, useEffect } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
 import {
-  getStoredProducts,
+  getCachedProductBySlug,
   formatCurrency,
   fetchProductBySlug,
-  fetchProducts,
+  fetchRelatedProducts,
   getStoredSettings,
   fetchStoreSettings,
   getEffectiveInstallmentsForProduct,
@@ -38,10 +38,10 @@ export default function SingleProductClient({ slug: propSlug }: { slug?: string 
   const params = useParams();
   const slug = propSlug || (params?.slug as string);
 
-  const initialProd = INITIAL_PRODUCTS.find((p) => p.slug === slug) || null;
+  const initialProd = getCachedProductBySlug(slug);
   const { addToCart } = useCart();
   const [product, setProduct] = useState<Product | null>(initialProd);
-  const [allProducts, setAllProducts] = useState<Product[]>(INITIAL_PRODUCTS);
+  const [allProducts, setAllProducts] = useState<Product[]>([]);
   const [selectedImage, setSelectedImage] = useState<string>(initialProd?.images[0] || "");
   const [selectedVariations, setSelectedVariations] = useState<Record<string, string>>(() => {
     const initialVars: Record<string, string> = {};
@@ -118,9 +118,7 @@ export default function SingleProductClient({ slug: propSlug }: { slug?: string 
       return;
     }
 
-    const list = getStoredProducts();
-    setAllProducts(list);
-    const initialFound = list.find((p) => p.slug === slug);
+    const initialFound = getCachedProductBySlug(slug);
     if (initialFound) {
       applyFoundProduct(initialFound);
       setIsLoadingProduct(false);
@@ -128,20 +126,17 @@ export default function SingleProductClient({ slug: propSlug }: { slug?: string 
       setIsLoadingProduct(true);
     }
 
-    // Always fetch live product from Supabase to guarantee fresh data & 48hs status
+    // Always fetch live product from Supabase to guarantee full details & fresh 48hs status
     fetchProductBySlug(slug)
       .then((live) => {
         if (live) {
           applyFoundProduct(live);
+          void fetchRelatedProducts(live.category, live.linea, live.id, 4).then(setAllProducts);
         }
       })
       .finally(() => {
         setIsLoadingProduct(false);
       });
-
-    fetchProducts().then((all) => {
-      setAllProducts(all);
-    });
   }, [slug]);
 
   useEffect(() => {
