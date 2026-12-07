@@ -74,6 +74,7 @@ export function filterAdminProducts(
     subcategories?: string[];
     supplierId?: string;
     supplierIds?: string[];
+    status?: "all" | "enabled" | "disabled";
     search?: string;
   }
 ): Product[] {
@@ -95,9 +96,13 @@ export function filterAdminProducts(
       : filters.supplierId && filters.supplierId !== "all"
       ? [filters.supplierId]
       : [];
+  const status = filters.status || "all";
   const q = (filters.search || "").trim().toLowerCase();
 
   return products.filter((p) => {
+    if (status === "enabled" && p.enabled === false) return false;
+    if (status === "disabled" && p.enabled !== false) return false;
+
     if (cats.length > 0) {
       const matchCat = cats.some(
         (cat) => p.category === cat || Boolean(p.categories && p.categories.includes(cat))

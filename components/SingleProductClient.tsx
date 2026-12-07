@@ -21,7 +21,7 @@ import { INITIAL_PRODUCTS } from "@/lib/data";
 import { useCart } from "@/context/CartContext";
 import { Product, StoreSettings } from "@/lib/types";
 import ProductCard from "./ProductCard";
-import { trackAnalyticsEvent } from "@/lib/supabase";
+import { supabase, trackAnalyticsEvent } from "@/lib/supabase";
 import {
   ChevronRight,
   ChevronLeft,
@@ -32,6 +32,7 @@ import {
   Zap,
   CreditCard,
   X,
+  Lock,
 } from "lucide-react";
 
 export default function SingleProductClient({ slug: propSlug }: { slug?: string }) {
@@ -61,8 +62,37 @@ export default function SingleProductClient({ slug: propSlug }: { slug?: string 
   const [quantity, setQuantity] = useState(1);
   const [isAddedToast, setIsAddedToast] = useState(false);
   const [isLoadingProduct, setIsLoadingProduct] = useState(!initialProd);
+  const [isLoggedInUser, setIsLoggedInUser] = useState(false);
+  const [authChecked, setAuthChecked] = useState(false);
   const [storeSettings, setStoreSettings] = useState<StoreSettings>(() => getStoredSettings());
   const [isInstallmentsModalOpen, setIsInstallmentsModalOpen] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    supabase.auth
+      .getSession()
+      .then(({ data }) => {
+        if (!active) return;
+        setIsLoggedInUser(Boolean(data?.session?.user));
+        setAuthChecked(true);
+      })
+      .catch(() => {
+        if (!active) return;
+        setIsLoggedInUser(false);
+        setAuthChecked(true);
+      });
+
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (!active) return;
+      setIsLoggedInUser(Boolean(session?.user));
+      setAuthChecked(true);
+    });
+
+    return () => {
+      active = false;
+      sub?.subscription?.unsubscribe();
+    };
+  }, []);
 
   useEffect(() => {
     setStoreSettings(getStoredSettings());
@@ -148,8 +178,13 @@ export default function SingleProductClient({ slug: propSlug }: { slug?: string 
     }
   }, [product?.linea]);
 
-  if (!product) {
-    if (isLoadingProduct) {
+  const isWaitingDisabledAuth = Boolean(product && product.enabled === false && !authChecked);
+  const isBlockedDisabledProduct = Boolean(
+    product && product.enabled === false && authChecked && !isLoggedInUser
+  );
+
+  if (!product || isWaitingDisabledAuth || isBlockedDisabledProduct) {
+    if ((!product && isLoadingProduct) || isWaitingDisabledAuth) {
       return (
         <div className="w-[90%] max-w-[1280px] mx-auto py-[4vh] sm:py-[6vh] animate-pulse">
           <div className="mb-[3vh]">
@@ -197,10 +232,12 @@ export default function SingleProductClient({ slug: propSlug }: { slug?: string 
     return (
       <div className="w-[90%] mx-auto py-[10vh] text-center">
         <h2 className="font-heading text-[5vw] sm:text-[2vw] font-bold uppercase text-gray-900">
-          Producto no encontrado
+          {isBlockedDisabledProduct ? "Producto no disponible" : "Producto no encontrado"}
         </h2>
         <p className="text-gray-500 text-[3.4vw] sm:text-[0.9vw] mt-[1vh]">
-          El producto solicitado no existe o fue removido.
+          {isBlockedDisabledProduct
+            ? "Este producto se encuentra deshabilitado o no está disponible actualmente en el catálogo."
+            : "El producto solicitado no existe o fue removido."}
         </p>
         <Link
           href="/productos"
@@ -304,6 +341,27 @@ export default function SingleProductClient({ slug: propSlug }: { slug?: string 
 
   return (
     <div className="w-[90%] max-w-[1280px] mx-auto py-[4vh] sm:py-[6vh] text-gray-900">
+      {product.enabled === false && isLoggedInUser && (
+        <div className="mb-[2.5vh] rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-amber-950">
+          <div className="flex items-start sm:items-center gap-2.5 text-xs sm:text-sm">
+            <Lock size={16} className="text-[#c25e1a] shrink-0 mt-0.5 sm:mt-0" />
+            <span>
+              <strong className="uppercase tracking-wide">Producto deshabilitado</strong>
+              <span className="hidden sm:inline"> · </span>
+              <span className="block sm:inline text-amber-800">
+                Oculto para el público general. Visible porque estás logeado.
+              </span>
+            </span>
+          </div>
+          <Link
+            href="/admin"
+            className="text-xs font-bold uppercase tracking-wider text-[#c25e1a] hover:underline shrink-0"
+          >
+            Ir al Admin →
+          </Link>
+        </div>
+      )}
+
       {/* 1. Header del Producto: Título principal en mayúscula y divisor horizontal */}
       <div className="mb-[3vh]">
         <h1 className="font-heading font-extrabold text-[7vw] sm:text-[4vw] lg:text-[2.6vw] uppercase tracking-wider text-gray-900 leading-tight">

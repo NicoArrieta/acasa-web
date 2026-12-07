@@ -169,6 +169,7 @@ export function mapSupabaseRowToProduct(row: any): Product {
     featured: Boolean(row.featured),
     isNewArrival: Boolean(row.is_new_arrival),
     entrega48hs: Boolean(row.entrega48hs),
+    enabled: row.enabled !== false,
     descuentoLeyenda:
       (row.dimensions && (row.dimensions as any).descuentoLeyenda) ||
       (row as any).descuento_leyenda ||
@@ -219,6 +220,7 @@ export function mapProductToSupabaseRow(p: Product): any {
     featured: Boolean(p.featured),
     is_new_arrival: Boolean(p.isNewArrival),
     entrega48hs: Boolean(p.entrega48hs),
+    enabled: p.enabled !== false,
     product_type: p.productType || "simple",
     images: p.images || [],
     variations: p.variations || [],
@@ -268,7 +270,7 @@ export const PILL_CATEGORY_MAP: Record<string, string[]> = {
 };
 
 const CATALOG_LITE_COLUMNS =
-  "id,slug,title,sku,short_description,regular_price,sale_price,category,categories,subcategory,subcategories,linea,supplier_id,stock,featured,is_new_arrival,entrega48hs,product_type,images,dimensions,created_at,updated_at";
+  "id,slug,title,sku,short_description,regular_price,sale_price,category,categories,subcategory,subcategories,linea,supplier_id,stock,featured,is_new_arrival,entrega48hs,enabled,product_type,images,dimensions,created_at,updated_at";
 const CACHE_TTL_MS = 5 * 60 * 1000;
 
 let memoryProductsCache: Product[] | null = null;
@@ -304,6 +306,21 @@ const catalogPageCache = new Map<string, { data: CatalogPageResult; fetchedAt: n
 const inFlightPagePromises = new Map<string, Promise<CatalogPageResult>>();
 let memoryPriceBounds: { minBound: number; maxBound: number } | null = null;
 let inFlightBoundsPromise: Promise<{ minBound: number; maxBound: number }> | null = null;
+
+function clearCatalogPageStorageCache(): void {
+  catalogPageCache.clear();
+  memoryPriceBounds = null;
+  if (typeof window !== "undefined") {
+    try {
+      const keysToRemove: string[] = [];
+      for (let i = 0; i < sessionStorage.length; i++) {
+        const k = sessionStorage.key(i);
+        if (k && k.startsWith("acasa_pg_")) keysToRemove.push(k);
+      }
+      keysToRemove.forEach((k) => sessionStorage.removeItem(k));
+    } catch {}
+  }
+}
 
 function rememberProductsBySlug(list: Product[]): void {
   for (const p of list) {
@@ -381,6 +398,7 @@ export async function fetchCatalogPage(params: CatalogPageParams): Promise<Catal
       let query = supabase
         .from("products")
         .select(CATALOG_LITE_COLUMNS, { count: "exact" })
+        .eq("enabled", true)
         .neq("title", "Producto");
 
       // Linea filter
@@ -498,12 +516,14 @@ export async function fetchCatalogPriceBounds(): Promise<{ minBound: number; max
         supabase
           .from("products")
           .select("regular_price")
+          .eq("enabled", true)
           .gt("regular_price", 0)
           .order("regular_price", { ascending: true })
           .limit(1),
         supabase
           .from("products")
           .select("regular_price")
+          .eq("enabled", true)
           .gt("regular_price", 0)
           .order("regular_price", { ascending: false })
           .limit(1),
@@ -536,6 +556,7 @@ export async function fetchRelatedProducts(
     let query = supabase
       .from("products")
       .select(CATALOG_LITE_COLUMNS)
+      .eq("enabled", true)
       .neq("title", "Producto");
 
     if (category) {
@@ -729,7 +750,7 @@ export async function saveProductToSupabase(
 
     // Update memory & page caches
     productBySlugCache.set(saved.slug, saved);
-    catalogPageCache.clear();
+    clearCatalogPageStorageCache();
     if (!memoryProductsCache) {
       memoryProductsCache = [...INITIAL_PRODUCTS];
     }
@@ -756,6 +777,53 @@ export async function saveProductToSupabase(
   }
 }
 
+export async function updateProductEnabledInSupabase(
+  id: string,
+  enabled: boolean
+): Promise<{ success: boolean; enabled: boolean; error?: any }> {
+  try {
+    const nowIso = new Date().toISOString();
+    const { data, error } = await supabase
+      .from("products")
+      .update({ enabled, updated_at: nowIso })
+      .eq("id", id)
+      .select("id,slug,enabled,updated_at")
+      .maybeSingle();
+
+    if (error) {
+      console.error("Supabase toggle product enabled error:", error);
+      return { success: false, enabled: !enabled, error };
+    }
+
+    const updatedEnabled = data ? data.enabled !== false : enabled;
+    const applyPatch = (p: Product): Product =>
+      p.id === id ? { ...p, enabled: updatedEnabled, updatedAt: nowIso.split("T")[0] } : p;
+
+    if (data?.slug && productBySlugCache.has(data.slug)) {
+      const existing = productBySlugCache.get(data.slug);
+      if (existing) {
+        productBySlugCache.set(data.slug, { ...existing, enabled: updatedEnabled });
+      }
+    }
+    if (memoryProductsCache) {
+      memoryProductsCache = memoryProductsCache.map(applyPatch);
+    }
+    if (memoryFullProductsCache) {
+      memoryFullProductsCache = memoryFullProductsCache.map(applyPatch);
+    }
+    clearCatalogPageStorageCache();
+
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new Event("products_updated"));
+    }
+
+    return { success: true, enabled: updatedEnabled };
+  } catch (err) {
+    console.error("updateProductEnabledInSupabase exception:", err);
+    return { success: false, enabled: !enabled, error: err };
+  }
+}
+
 export async function deleteProductFromSupabase(id: string): Promise<{ success: boolean; error?: any }> {
   try {
     const { error } = await supabase.from("products").delete().eq("id", id);
@@ -764,8 +832,7 @@ export async function deleteProductFromSupabase(id: string): Promise<{ success: 
       return { success: false, error };
     }
 
-    catalogPageCache.clear();
-    catalogPageCache.clear();
+    clearCatalogPageStorageCache();
 
     if (memoryFullProductsCache) {
       memoryFullProductsCache = memoryFullProductsCache.map((p) =>

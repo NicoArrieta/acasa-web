@@ -98,6 +98,7 @@ export function exportProductsToCSV(products: Product[]): string {
     "Destacado",
     "Nuevo ingreso",
     "Entrega 48hs",
+    "Habilitado",
     "Descripción corta",
     "Descripción completa",
     "Imágenes",
@@ -131,6 +132,7 @@ export function exportProductsToCSV(products: Product[]): string {
       p.featured ? "1" : "0",
       p.isNewArrival ? "1" : "0",
       p.entrega48hs ? "1" : "0",
+      p.enabled !== false ? "1" : "0",
       p.shortDescription || "",
       p.description || "",
       Array.isArray(p.images) ? p.images.join(" | ") : "",
@@ -231,6 +233,7 @@ export function parseProductsJSON(jsonText: string): { products: Product[]; erro
         images: Array.isArray(item.images) && item.images.length > 0 ? item.images : ["https://acasatienda.com.ar/wp-content/uploads/2026/10/Living.webp"],
         featured: Boolean(item.featured),
         isNewArrival: Boolean(item.isNewArrival ?? item.is_new_arrival),
+        enabled: item.enabled === undefined ? true : Boolean(item.enabled),
         dimensions: item.dimensions || {
           weightKg: Number(item.weightKg ?? 5),
           widthCm: Number(item.widthCm ?? 50),
@@ -280,6 +283,7 @@ function normalizeHeader(h: string): string {
   if (clean === "destacado" || clean === "featured") return "featured";
   if (clean === "nuevoingreso" || clean === "nuevo" || clean === "isnewarrival") return "isNewArrival";
   if (clean.includes("entrega48") || clean.includes("48hs") || clean.includes("48h")) return "entrega48hs";
+  if (clean === "habilitado" || clean === "enabled" || clean === "activo") return "enabled";
   if (clean.includes("descripcioncorta") || clean === "shortdescription") return "shortDescription";
   if (clean.includes("descripcion") || clean === "description") return "description";
   if (clean === "imagenes" || clean === "fotos" || clean === "images" || clean === "fotosurls") return "images";
@@ -402,6 +406,12 @@ export function parseProductsCSV(csvText: string): { products: Product[]; errors
       featured: item["featured"] === "1" || item["featured"]?.toLowerCase() === "true" || item["featured"]?.toLowerCase() === "si",
       isNewArrival: item["isNewArrival"] === "1" || item["isNewArrival"]?.toLowerCase() === "true" || item["isNewArrival"]?.toLowerCase() === "si",
       entrega48hs: item["entrega48hs"] === "1" || item["entrega48hs"]?.toLowerCase() === "true" || item["entrega48hs"]?.toLowerCase() === "si",
+      enabled:
+        item["enabled"] === undefined || item["enabled"] === ""
+          ? true
+          : !["0", "false", "no", "deshabilitado", "inactivo"].includes(
+              item["enabled"].trim().toLowerCase()
+            ),
       dimensions: {
         weightKg: parseFloat(item["weightKg"] || "5") || 5,
         widthCm: parseFloat(item["widthCm"] || "50") || 50,

@@ -18,6 +18,8 @@ import CategoriesManagerView from "@/components/CategoriesManagerView";
 import SuppliersManagerView from "@/components/SuppliersManagerView";
 import SupplierSelectorField from "@/components/SupplierSelectorField";
 import { MultiSelectFilterDropdown } from "@/components/MultiSelectFilterDropdown";
+import AdminLoginScreen from "@/components/AdminLoginScreen";
+import type { Session } from "@supabase/supabase-js";
 import AttributesManagerView from "@/components/AttributesManagerView";
 import OrdersManagerView from "@/components/OrdersManagerView";
 import SettingsManagerView from "@/components/SettingsManagerView";
@@ -38,6 +40,7 @@ import {
   saveStoredProducts,
   fetchProducts,
   saveProductToSupabase,
+  updateProductEnabledInSupabase,
   deleteProductFromSupabase,
   mapProductToSupabaseRow,
   getProductHref,
@@ -106,6 +109,7 @@ import {
   Star,
   Power,
   Percent,
+  LogOut,
 } from "lucide-react";
 
 function generatePageNumbers(currentPage: number, totalPages: number): (number | string)[] {
@@ -122,6 +126,66 @@ function generatePageNumbers(currentPage: number, totalPages: number): (number |
 }
 
 export default function AdminDashboardPage() {
+  const [authSession, setAuthSession] = useState<Session | null>(null);
+  const [authLoading, setAuthLoading] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    supabase.auth
+      .getSession()
+      .then(({ data }) => {
+        if (!active) return;
+        setAuthSession(data?.session ?? null);
+        setAuthLoading(false);
+      })
+      .catch(() => {
+        if (!active) return;
+        setAuthSession(null);
+        setAuthLoading(false);
+      });
+
+    const { data: subscription } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (!active) return;
+      setAuthSession(session ?? null);
+      setAuthLoading(false);
+    });
+
+    return () => {
+      active = false;
+      subscription?.subscription?.unsubscribe();
+    };
+  }, []);
+
+  if (authLoading) {
+    return (
+      <div className="min-h-screen bg-[#f4f3f1] flex flex-col items-center justify-center gap-3 text-gray-600">
+        <RefreshCw size={26} className="animate-spin text-[#FC7D00]" />
+        <p className="text-xs font-bold uppercase tracking-wider">Verificando sesión...</p>
+      </div>
+    );
+  }
+
+  if (!authSession) {
+    return <AdminLoginScreen />;
+  }
+
+  return (
+    <AdminDashboardContent
+      userEmail={authSession.user?.email}
+      onSignOut={() => {
+        void supabase.auth.signOut();
+      }}
+    />
+  );
+}
+
+function AdminDashboardContent({
+  userEmail,
+  onSignOut,
+}: {
+  userEmail?: string;
+  onSignOut: () => void;
+}) {
   const [activeTab, setActiveTab] = useState<"dashboard" | "products" | "categories" | "suppliers" | "attributes" | "media" | "orders" | "donweb" | "settings">("dashboard");
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [attributesList, setAttributesList] = useState<GlobalAttribute[]>([]);
@@ -157,6 +221,8 @@ export default function AdminDashboardPage() {
   const [productSearch, setProductSearch] = useState("");
   const [selectedCatFilters, setSelectedCatFilters] = useState<string[]>([]);
   const [selectedSupplierFilters, setSelectedSupplierFilters] = useState<string[]>([]);
+  const [selectedStatusFilter, setSelectedStatusFilter] = useState<"all" | "enabled" | "disabled">("all");
+  const [togglingProductIds, setTogglingProductIds] = useState<Record<string, boolean>>({});
   const [productsPage, setProductsPage] = useState(1);
 
   // Product Form state (Inline Section, NOT Modal)
@@ -414,6 +480,7 @@ export default function AdminDashboardPage() {
           ...(existingIdx > -1 ? (currentList[existingIdx] as Product) : ({} as Product)),
           ...(editingProduct as Product),
           entrega48hs: Boolean(editingProduct.entrega48hs),
+          enabled: editingProduct.enabled !== false,
           descuentoLeyenda: editingProduct.descuentoLeyenda?.trim() || undefined,
           customInstallmentsEnabled: Boolean(editingProduct.customInstallmentsEnabled),
           customInstallments: editingProduct.customInstallmentsEnabled
@@ -463,6 +530,7 @@ export default function AdminDashboardPage() {
           linea: editingProduct.linea || "practica",
           supplierId: editingProduct.supplierId ?? null,
           entrega48hs: Boolean(editingProduct.entrega48hs),
+          enabled: editingProduct.enabled !== false,
           productType: editingProduct.productType || "simple",
           attributes: editingProduct.attributes || [],
           productVariations: editingProduct.productVariations || [],
@@ -515,6 +583,37 @@ export default function AdminDashboardPage() {
       const updated = products.filter((p) => p.id !== id);
       setProducts(updated);
       await deleteProductFromSupabase(id);
+    }
+  };
+
+  const handleToggleProductEnabled = async (prod: Product) => {
+    if (togglingProductIds[prod.id]) return;
+    const currentlyEnabled = prod.enabled !== false;
+    const nextEnabled = !currentlyEnabled;
+
+    setTogglingProductIds((prev) => ({ ...prev, [prod.id]: true }));
+    setProducts((prev) =>
+      prev.map((item) => (item.id === prod.id ? { ...item, enabled: nextEnabled } : item))
+    );
+    if (editingProduct?.id === prod.id) {
+      setEditingProduct((prev) => (prev ? { ...prev, enabled: nextEnabled } : prev));
+    }
+
+    const res = await updateProductEnabledInSupabase(prod.id, nextEnabled);
+    setTogglingProductIds((prev) => {
+      const next = { ...prev };
+      delete next[prod.id];
+      return next;
+    });
+
+    if (!res.success) {
+      setProducts((prev) =>
+        prev.map((item) => (item.id === prod.id ? { ...item, enabled: currentlyEnabled } : item))
+      );
+      if (editingProduct?.id === prod.id) {
+        setEditingProduct((prev) => (prev ? { ...prev, enabled: currentlyEnabled } : prev));
+      }
+      alert("Error al cambiar el estado del producto: " + (res.error?.message || "Error desconocido"));
     }
   };
 
@@ -645,6 +744,7 @@ export default function AdminDashboardPage() {
     categories: selectedCatFilters,
     subcategory: selectedSubcatFilter,
     supplierIds: selectedSupplierFilters,
+    status: selectedStatusFilter,
     search: productSearch,
   });
 
@@ -668,12 +768,14 @@ export default function AdminDashboardPage() {
     selectedCatFilters.length > 0 ||
     selectedSubcatFilter !== "all" ||
     selectedSupplierFilters.length > 0 ||
+    selectedStatusFilter !== "all" ||
     productSearch.trim() !== "";
 
   const handleClearFilters = () => {
     setSelectedCatFilters([]);
     setSelectedSubcatFilter("all");
     setSelectedSupplierFilters([]);
+    setSelectedStatusFilter("all");
     setProductSearch("");
     setProductsPage(1);
   };
@@ -1426,17 +1528,28 @@ export default function AdminDashboardPage() {
             </h2>
           </div>
 
-          <div className="flex items-center space-x-4 flex-shrink-0">
+          <div className="flex items-center space-x-3 flex-shrink-0">
             {/* Admin Avatar */}
             <div className="flex items-center space-x-2.5">
-              <div className="w-8 h-8 rounded-full bg-white text-[#FC7D00] text-xs font-black font-heading flex items-center justify-center shadow-md">
-                A
+              <div className="w-8 h-8 rounded-full bg-white text-[#FC7D00] text-xs font-black font-heading flex items-center justify-center shadow-md uppercase">
+                {(userEmail?.[0] || "A").toUpperCase()}
               </div>
               <div className="hidden sm:block text-left">
                 <p className="text-xs font-bold text-white leading-none">Administrador</p>
-                <p className="text-[10px] text-white/80 font-mono mt-0.5">Acasa Management</p>
+                <p className="text-[10px] text-white/80 font-mono mt-0.5 truncate max-w-[180px]">
+                  {userEmail || "Acasa Management"}
+                </p>
               </div>
             </div>
+            <button
+              type="button"
+              onClick={onSignOut}
+              title="Cerrar sesión"
+              className="px-2.5 py-1.5 rounded-lg bg-black/15 hover:bg-black/25 text-white text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+            >
+              <LogOut size={14} />
+              <span className="hidden md:inline">Salir</span>
+            </button>
           </div>
         </header>
 
@@ -2172,6 +2285,77 @@ export default function AdminDashboardPage() {
                               </p>
                             </button>
                           </div>
+                        </div>
+
+                        {/* Estado en Tienda Pública */}
+                        <div>
+                          <label className="block font-semibold text-gray-700 mb-2 uppercase tracking-wider text-[11px]">
+                            Visibilidad del Producto en Tienda
+                          </label>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setEditingProduct({
+                                ...editingProduct,
+                                enabled: editingProduct.enabled === false,
+                              })
+                            }
+                            className={`w-full p-4 rounded-xl border-2 text-left transition-all flex items-center justify-between cursor-pointer ${
+                              editingProduct.enabled !== false
+                                ? "border-emerald-500 bg-emerald-50/50 shadow-xs"
+                                : "border-gray-300 bg-gray-50"
+                            }`}
+                          >
+                            <div className="flex items-center space-x-3.5">
+                              <div
+                                className={`w-10 h-10 rounded-xl flex items-center justify-center font-bold text-sm shadow-xs transition-colors ${
+                                  editingProduct.enabled !== false
+                                    ? "bg-emerald-600 text-white"
+                                    : "bg-gray-300 text-gray-600"
+                                }`}
+                              >
+                                <Power size={19} />
+                              </div>
+                              <div>
+                                <div className="flex items-center space-x-2">
+                                  <span
+                                    className={`font-bold text-xs uppercase tracking-wider ${
+                                      editingProduct.enabled !== false
+                                        ? "text-emerald-800"
+                                        : "text-gray-700"
+                                    }`}
+                                  >
+                                    {editingProduct.enabled !== false
+                                      ? "Producto Habilitado"
+                                      : "Producto Deshabilitado"}
+                                  </span>
+                                  <span
+                                    className={`px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider ${
+                                      editingProduct.enabled !== false
+                                        ? "bg-emerald-100 text-emerald-800 border border-emerald-200"
+                                        : "bg-gray-200 text-gray-600"
+                                    }`}
+                                  >
+                                    {editingProduct.enabled !== false ? "Público" : "Solo logeados"}
+                                  </span>
+                                </div>
+                                <p className="text-[11px] text-gray-500 mt-0.5">
+                                  {editingProduct.enabled !== false
+                                    ? "Visible en el catálogo público, categorías y búsquedas."
+                                    : "Oculto del catálogo público. Los usuarios logeados igual pueden ver su ficha."}
+                                </p>
+                              </div>
+                            </div>
+                            <div
+                              className={`w-6 h-6 rounded-lg border-2 flex items-center justify-center transition-all ${
+                                editingProduct.enabled !== false
+                                  ? "bg-emerald-600 border-emerald-600 text-white"
+                                  : "border-gray-300 bg-white"
+                              }`}
+                            >
+                              {editingProduct.enabled !== false && <Check size={14} strokeWidth={3} />}
+                            </div>
+                          </button>
                         </div>
 
                         {/* Visual Selector for Entrega en 48hs */}
@@ -3235,6 +3419,7 @@ export default function AdminDashboardPage() {
                             categories: ["comedor"],
                             linea: "practica",
                             entrega48hs: false,
+                            enabled: true,
                             productType: "simple",
                             attributes: [],
                             productVariations: [],
@@ -3327,6 +3512,21 @@ export default function AdminDashboardPage() {
                         }}
                       />
 
+                      {/* Status Filter */}
+                      <select
+                        aria-label="Filtrar por estado"
+                        value={selectedStatusFilter}
+                        onChange={(e) => {
+                          setSelectedStatusFilter(e.target.value as "all" | "enabled" | "disabled");
+                          setProductsPage(1);
+                        }}
+                        className="w-full sm:w-auto text-xs border border-gray-300 rounded-xl px-3 py-2.5 outline-none bg-white font-medium cursor-pointer"
+                      >
+                        <option value="all">Todos los estados</option>
+                        <option value="enabled">Solo habilitados</option>
+                        <option value="disabled">Solo deshabilitados</option>
+                      </select>
+
                       {/* Clear Filters Button */}
                       {hasActiveFilters && (
                         <button
@@ -3382,6 +3582,7 @@ export default function AdminDashboardPage() {
                             <th className="p-4">Stock</th>
                             <th className="p-4">Precio</th>
                             <th className="p-4">Categoría</th>
+                            <th className="p-4">Estado</th>
                             <th className="p-4 text-right">Acciones</th>
                           </tr>
                         </thead>
@@ -3403,12 +3604,13 @@ export default function AdminDashboardPage() {
                                 <td className="p-4"><div className="h-5 bg-gray-100 rounded-full w-16" /></td>
                                 <td className="p-4"><div className="h-4 bg-gray-100 rounded w-20" /></td>
                                 <td className="p-4"><div className="h-3 bg-gray-100 rounded w-24" /></td>
+                                <td className="p-4"><div className="h-6 bg-gray-100 rounded-full w-24" /></td>
                                 <td className="p-4"><div className="h-7 bg-gray-100 rounded-lg w-20 ml-auto" /></td>
                               </tr>
                             ))
                           ) : filteredProducts.length === 0 ? (
                             <tr>
-                              <td colSpan={7} className="p-12 text-center text-gray-500">
+                              <td colSpan={8} className="p-12 text-center text-gray-500">
                                 <div className="flex flex-col items-center justify-center space-y-3">
                                   <div className="w-12 h-12 rounded-2xl bg-gray-100 flex items-center justify-center text-gray-400">
                                     <FilterX size={22} />
@@ -3433,10 +3635,21 @@ export default function AdminDashboardPage() {
                             </tr>
                           ) : (
                             paginatedProducts.map((p) => (
-                            <tr key={p.id} className="hover:bg-gray-50/80 transition-colors">
+                            <tr
+                              key={p.id}
+                              className={`hover:bg-gray-50/80 transition-colors ${
+                                p.enabled === false ? "bg-gray-50/75" : ""
+                              }`}
+                            >
                               <td className="p-4 font-semibold text-gray-900">
                                 <div className="flex flex-col">
-                                  <span className="font-bold text-gray-900">{p.title}</span>
+                                  <span
+                                    className={`font-bold ${
+                                      p.enabled === false ? "text-gray-500" : "text-gray-900"
+                                    }`}
+                                  >
+                                    {p.title}
+                                  </span>
                                   <span className="text-[11px] text-gray-400 font-mono">/{p.slug}</span>
                                 </div>
                               </td>
@@ -3503,6 +3716,37 @@ export default function AdminDashboardPage() {
                                     <span>{suppliersList.find((s) => s.id === p.supplierId)?.name || "Proveedor"}</span>
                                   </div>
                                 )}
+                              </td>
+                              <td className="p-4">
+                                <button
+                                  type="button"
+                                  disabled={Boolean(togglingProductIds[p.id])}
+                                  onClick={() => handleToggleProductEnabled(p)}
+                                  aria-pressed={p.enabled !== false}
+                                  title={
+                                    p.enabled !== false
+                                      ? "Deshabilitar producto (ocultar en tienda pública)"
+                                      : "Habilitar producto (mostrar en tienda pública)"
+                                  }
+                                  className={`inline-flex items-center gap-2 px-2.5 py-1 rounded-full border text-[11px] font-bold transition-all cursor-pointer disabled:opacity-60 ${
+                                    p.enabled !== false
+                                      ? "bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100"
+                                      : "bg-gray-100 border-gray-300 text-gray-600 hover:bg-gray-200"
+                                  }`}
+                                >
+                                  <span
+                                    className={`relative inline-flex h-3.5 w-6 shrink-0 items-center rounded-full transition-colors ${
+                                      p.enabled !== false ? "bg-emerald-500" : "bg-gray-400"
+                                    }`}
+                                  >
+                                    <span
+                                      className={`inline-block h-2.5 w-2.5 transform rounded-full bg-white transition-transform ${
+                                        p.enabled !== false ? "translate-x-3" : "translate-x-0.5"
+                                      }`}
+                                    />
+                                  </span>
+                                  <span>{p.enabled !== false ? "Habilitado" : "Deshabilitado"}</span>
+                                </button>
                               </td>
                               <td className="p-4 text-right">
                                 <div className="flex items-center justify-end space-x-1.5">
@@ -3648,6 +3892,23 @@ export default function AdminDashboardPage() {
                                 >
                                   {p.stock > 0 ? `Stock ${p.stock}` : "Agotado"}
                                 </span>
+                                <button
+                                  type="button"
+                                  disabled={Boolean(togglingProductIds[p.id])}
+                                  onClick={() => handleToggleProductEnabled(p)}
+                                  className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border text-[10px] font-bold transition-all cursor-pointer disabled:opacity-60 ${
+                                    p.enabled !== false
+                                      ? "bg-emerald-50 border-emerald-200 text-emerald-700"
+                                      : "bg-gray-100 border-gray-300 text-gray-600"
+                                  }`}
+                                >
+                                  <span
+                                    className={`w-1.5 h-1.5 rounded-full ${
+                                      p.enabled !== false ? "bg-emerald-500" : "bg-gray-400"
+                                    }`}
+                                  />
+                                  <span>{p.enabled !== false ? "Habilitado" : "Deshabilitado"}</span>
+                                </button>
                               </div>
 
                               <div className="text-right">

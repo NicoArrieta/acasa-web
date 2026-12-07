@@ -120,6 +120,20 @@ test("filterAdminProducts filtra por proveedor y al limpiar vuelve a incluir pro
     multiCatsAndSuppliers.map((p) => p.id),
     ["p2"]
   );
+
+  const productsWithDisabled: Product[] = [
+    { ...sampleProducts[0], enabled: true },
+    { ...sampleProducts[1], enabled: false },
+    { ...sampleProducts[2] },
+  ];
+  assert.deepEqual(
+    filterAdminProducts(productsWithDisabled, { status: "enabled" }).map((p) => p.id),
+    ["p1", "p3"]
+  );
+  assert.deepEqual(
+    filterAdminProducts(productsWithDisabled, { status: "disabled" }).map((p) => p.id),
+    ["p2"]
+  );
 });
 
 test("mapSupabaseRowToProduct y mapProductToSupabaseRow mapean supplier_id <-> supplierId", () => {
