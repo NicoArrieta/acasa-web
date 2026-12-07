@@ -31,6 +31,45 @@ export interface ProductsCatalogProps {
   containerClassName?: string;
 }
 
+const CATALOG_PILL_CATEGORIES: { slug: string; name: string }[] = [
+  { slug: "deco", name: "DECO" },
+  { slug: "comedor", name: "COMEDOR" },
+  { slug: "dormitorio", name: "DORMITORIO" },
+  { slug: "living", name: "LIVING" },
+  { slug: "muebles-tv", name: "MUEBLES TV" },
+  { slug: "colchones", name: "COLCHONES" },
+  { slug: "exterior", name: "EXTERIOR" },
+];
+
+const COLCHONES_SUBCATS = new Set([
+  "colchones",
+  "conjuntos-de-colchon-y-sommier",
+  "bases-de-sommier",
+]);
+
+const PILL_CATEGORY_MAP: Record<string, string[]> = {
+  deco: ["deco", "decoracion", "iluminacion", "alfombras-y-textiles"],
+  comedor: [
+    "comedor",
+    "sillas",
+    "mesas-de-comedor",
+    "juegos-de-comedor",
+    "banquetas",
+    "bases-y-tapas-de-mesa",
+    "barras",
+  ],
+  living: [
+    "living",
+    "sillones-y-sofas",
+    "mesas-de-living",
+    "recibidores",
+    "estanterias-y-bibliotecas",
+    "muebles-de-guardado",
+  ],
+  "muebles-tv": ["muebles-tv", "muebles-de-tv"],
+  exterior: ["exterior"],
+};
+
 export default function ProductsCatalog({
   initialCategory,
   initialLinea,
@@ -94,7 +133,51 @@ export default function ProductsCatalog({
     if (lineaParam) setSelectedLinea(lineaParam);
   }, [categoryParam, subcategoryParam, queryParam, lineaParam]);
 
-  const activeCategoryObj = categories.find((c) => c.slug === selectedCategory);
+  const activeCategoryObj = useMemo(() => {
+    const direct = categories.find((c) => c.slug === selectedCategory);
+    if (selectedCategory === "colchones") {
+      const dorm = categories.find((c) => c.slug === "dormitorio");
+      return {
+        id: "colchones",
+        slug: "colchones",
+        name: "COLCHONES",
+        subcategories: (dorm?.subcategories || []).filter((s) =>
+          COLCHONES_SUBCATS.has(s.slug)
+        ),
+      } as Category;
+    }
+    if (selectedCategory === "dormitorio" && direct) {
+      return {
+        ...direct,
+        subcategories: (direct.subcategories || []).filter(
+          (s) => !COLCHONES_SUBCATS.has(s.slug)
+        ),
+      };
+    }
+    if (selectedCategory === "muebles-tv") {
+      return categories.find((c) => c.slug === "muebles-de-tv") || direct;
+    }
+    if (PILL_CATEGORY_MAP[selectedCategory]) {
+      const mappedSlugs = PILL_CATEGORY_MAP[selectedCategory].filter(
+        (s) => s !== selectedCategory
+      );
+      const subItems = mappedSlugs
+        .map((s) => categories.find((c) => c.slug === s))
+        .filter((c): c is Category => Boolean(c))
+        .map((c) => ({ slug: c.slug, name: c.name }));
+      if (subItems.length > 0) {
+        return {
+          id: selectedCategory,
+          slug: selectedCategory,
+          name:
+            CATALOG_PILL_CATEGORIES.find((p) => p.slug === selectedCategory)
+              ?.name || selectedCategory,
+          subcategories: subItems,
+        } as Category;
+      }
+    }
+    return direct;
+  }, [categories, selectedCategory]);
 
   // Compute overall min and max price bounds across catalog products
   const { minBound, maxBound } = useMemo(() => {
@@ -152,11 +235,42 @@ export default function ProductsCatalog({
         }
 
         // Category filter
-        if (selectedCategory !== "todas" && p.category !== selectedCategory) {
-          return false;
+        if (selectedCategory !== "todas") {
+          if (selectedCategory === "colchones") {
+            const isColchon =
+              p.category === "colchones" ||
+              p.categories?.includes("colchones") ||
+              COLCHONES_SUBCATS.has(p.subcategory || "") ||
+              Boolean(p.subcategories?.some((s) => COLCHONES_SUBCATS.has(s)));
+            if (!isColchon) return false;
+          } else if (selectedCategory === "dormitorio") {
+            const isDorm =
+              p.category === "dormitorio" || p.categories?.includes("dormitorio");
+            const isColchonOnly =
+              COLCHONES_SUBCATS.has(p.subcategory || "") &&
+              !p.subcategories?.some((s) => !COLCHONES_SUBCATS.has(s));
+            if (!isDorm || isColchonOnly) return false;
+          } else if (PILL_CATEGORY_MAP[selectedCategory]) {
+            const allowed = PILL_CATEGORY_MAP[selectedCategory];
+            const matchesMapped =
+              allowed.includes(p.category) ||
+              Boolean(p.categories?.some((c) => allowed.includes(c)));
+            if (!matchesMapped) return false;
+          } else if (
+            p.category !== selectedCategory &&
+            !(p.categories && p.categories.includes(selectedCategory))
+          ) {
+            return false;
+          }
         }
-        // Subcategory filter
-        if (selectedSubcategory && p.subcategory !== selectedSubcategory) {
+        // Subcategory filter (supports both product subcategory slugs and mapped Excel category slugs)
+        if (
+          selectedSubcategory &&
+          p.subcategory !== selectedSubcategory &&
+          !(p.subcategories && p.subcategories.includes(selectedSubcategory)) &&
+          p.category !== selectedSubcategory &&
+          !(p.categories && p.categories.includes(selectedSubcategory))
+        ) {
           return false;
         }
         // Linea filter (practica vs premium vs ambas)
@@ -297,9 +411,9 @@ export default function ProductsCatalog({
           >
             Todos
           </button>
-          {categories.map((cat) => (
+          {CATALOG_PILL_CATEGORIES.map((cat) => (
             <button
-              key={cat.id}
+              key={cat.slug}
               onClick={() => {
                 setSelectedCategory(cat.slug);
                 setSelectedSubcategory("");
@@ -380,7 +494,7 @@ export default function ProductsCatalog({
 
       {/* Subcategories pills (if active category has subcategories) */}
       {activeCategoryObj?.subcategories && activeCategoryObj.subcategories.length > 0 && (
-        <div className="flex items-center space-x-[1.8vw] sm:space-x-[0.5vw] py-[1.2vh] overflow-x-auto border-b border-gray-100 -mx-[5vw] px-[5vw] sm:mx-0 sm:px-0 scrollbar-none">
+        <div className="flex items-center space-x-[1.8vw] sm:space-x-0 sm:flex-wrap sm:gap-x-[0.5vw] sm:gap-y-[0.7vh] sm:overflow-visible py-[1.2vh] overflow-x-auto border-b border-gray-100 -mx-[5vw] px-[5vw] sm:mx-0 sm:px-0 scrollbar-none">
           <span className="text-[2.8vw] sm:text-[1.2vw] lg:text-[0.68vw] uppercase tracking-wider text-gray-400 font-semibold whitespace-nowrap">
             Subcategoría:
           </span>
