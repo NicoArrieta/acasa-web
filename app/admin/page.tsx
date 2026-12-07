@@ -3255,16 +3255,25 @@ export default function AdminDashboardPage() {
                         </thead>
                         <tbody className="divide-y divide-gray-100">
                           {isLoadingProducts && filteredProducts.length === 0 ? (
-                            <tr>
-                              <td colSpan={7} className="p-12 text-center text-gray-500">
-                                <div className="flex flex-col items-center justify-center space-y-3">
-                                  <div className="w-7 h-7 border-2 border-gray-300 border-t-[#FC7D00] rounded-full animate-spin" />
-                                  <p className="font-bold text-sm text-gray-800">
-                                    Cargando catálogo de productos...
-                                  </p>
-                                </div>
-                              </td>
-                            </tr>
+                            Array.from({ length: 6 }).map((_, idx) => (
+                              <tr key={`admin-skel-${idx}`} className="animate-pulse">
+                                <td className="p-4">
+                                  <div className="flex items-center space-x-3">
+                                    <div className="w-11 h-11 rounded-xl bg-gray-100 flex-shrink-0" />
+                                    <div className="space-y-2 flex-1">
+                                      <div className="h-3.5 bg-gray-100 rounded w-40" />
+                                      <div className="h-2.5 bg-gray-100 rounded w-24" />
+                                    </div>
+                                  </div>
+                                </td>
+                                <td className="p-4"><div className="h-5 bg-gray-100 rounded-full w-16" /></td>
+                                <td className="p-4"><div className="h-3 bg-gray-100 rounded w-20" /></td>
+                                <td className="p-4"><div className="h-5 bg-gray-100 rounded-full w-16" /></td>
+                                <td className="p-4"><div className="h-4 bg-gray-100 rounded w-20" /></td>
+                                <td className="p-4"><div className="h-3 bg-gray-100 rounded w-24" /></td>
+                                <td className="p-4"><div className="h-7 bg-gray-100 rounded-lg w-20 ml-auto" /></td>
+                              </tr>
+                            ))
                           ) : filteredProducts.length === 0 ? (
                             <tr>
                               <td colSpan={7} className="p-12 text-center text-gray-500">
@@ -3401,14 +3410,21 @@ export default function AdminDashboardPage() {
                     {/* Mobile Product Cards List */}
                     <div className="md:hidden divide-y divide-gray-100">
                       {isLoadingProducts && filteredProducts.length === 0 ? (
-                        <div className="p-8 text-center text-gray-500">
-                          <div className="flex flex-col items-center justify-center space-y-3">
-                            <div className="w-7 h-7 border-2 border-gray-300 border-t-[#FC7D00] rounded-full animate-spin" />
-                            <p className="font-bold text-sm text-gray-800">
-                              Cargando catálogo de productos...
-                            </p>
+                        Array.from({ length: 4 }).map((_, idx) => (
+                          <div key={`mob-skel-${idx}`} className="p-3.5 space-y-3 animate-pulse">
+                            <div className="flex items-start gap-3">
+                              <div className="w-14 h-14 rounded-xl bg-gray-100 flex-shrink-0" />
+                              <div className="flex-1 space-y-2">
+                                <div className="h-3.5 bg-gray-100 rounded w-3/4" />
+                                <div className="h-3 bg-gray-100 rounded w-1/2" />
+                              </div>
+                            </div>
+                            <div className="flex items-center justify-between pt-1">
+                              <div className="h-5 bg-gray-100 rounded-full w-24" />
+                              <div className="h-4 bg-gray-100 rounded w-20" />
+                            </div>
                           </div>
-                        </div>
+                        ))
                       ) : filteredProducts.length === 0 ? (
                         <div className="p-8 text-center text-gray-500">
                           <div className="flex flex-col items-center justify-center space-y-3">

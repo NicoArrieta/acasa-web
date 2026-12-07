@@ -366,16 +366,18 @@ export default function ProductsCatalog({
         <div className="mb-[2.5vh] sm:mb-[3vh]">
           {customHeader}
           <p className="text-[3.2vw] sm:text-[1.4vw] lg:text-[0.75vw] text-gray-500 mt-[1.2vh] uppercase tracking-widest">
-            {isLoading && filteredProducts.length === 0
-              ? "Cargando productos..."
-              : filteredProducts.length > 0
-              ? `Mostrando ${Math.min((currentPage - 1) * PRODUCTS_PER_PAGE + 1, filteredProducts.length)}–${Math.min(
-                  currentPage * PRODUCTS_PER_PAGE,
-                  filteredProducts.length
-                )} de ${filteredProducts.length} ${
-                  filteredProducts.length === 1 ? "producto" : "productos"
-                }`
-              : "0 productos"}
+            {isLoading && filteredProducts.length === 0 ? (
+              <span className="inline-block h-3 w-36 bg-gray-200 rounded animate-pulse align-middle" />
+            ) : filteredProducts.length > 0 ? (
+              `Mostrando ${Math.min((currentPage - 1) * PRODUCTS_PER_PAGE + 1, filteredProducts.length)}–${Math.min(
+                currentPage * PRODUCTS_PER_PAGE,
+                filteredProducts.length
+              )} de ${filteredProducts.length} ${
+                filteredProducts.length === 1 ? "producto" : "productos"
+              }`
+            ) : (
+              "0 productos"
+            )}
           </p>
         </div>
       ) : (
@@ -397,16 +399,18 @@ export default function ProductsCatalog({
             )}
           </div>
           <p className="text-[3.2vw] sm:text-[1.4vw] lg:text-[0.75vw] text-gray-500 mt-[0.5vh] uppercase tracking-widest">
-            {isLoading && filteredProducts.length === 0
-              ? "Cargando productos..."
-              : filteredProducts.length > 0
-              ? `Mostrando ${Math.min((currentPage - 1) * PRODUCTS_PER_PAGE + 1, filteredProducts.length)}–${Math.min(
-                  currentPage * PRODUCTS_PER_PAGE,
-                  filteredProducts.length
-                )} de ${filteredProducts.length} ${
-                  filteredProducts.length === 1 ? "producto" : "productos"
-                }`
-              : "0 productos"}
+            {isLoading && filteredProducts.length === 0 ? (
+              <span className="inline-block h-3 w-36 bg-gray-200 rounded animate-pulse align-middle" />
+            ) : filteredProducts.length > 0 ? (
+              `Mostrando ${Math.min((currentPage - 1) * PRODUCTS_PER_PAGE + 1, filteredProducts.length)}–${Math.min(
+                currentPage * PRODUCTS_PER_PAGE,
+                filteredProducts.length
+              )} de ${filteredProducts.length} ${
+                filteredProducts.length === 1 ? "producto" : "productos"
+              }`
+            ) : (
+              "0 productos"
+            )}
           </p>
         </div>
       )}
@@ -562,26 +566,30 @@ export default function ProductsCatalog({
 
       {/* Products Grid: 2 columns on mobile, 3 on tablet, 4 on desktop */}
       {isLoading && filteredProducts.length === 0 ? (
-        <div className="mt-[3vh]">
-          <div className="flex items-center justify-center gap-3 pb-6 text-gray-500 text-xs sm:text-sm uppercase tracking-widest">
-            <div className="w-5 h-5 border-2 border-gray-300 border-t-black rounded-full animate-spin" />
-            <span>Cargando catálogo...</span>
-          </div>
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-[2.5vw] sm:gap-x-[2vw] lg:gap-x-[1.5vw] gap-y-[3vh] sm:gap-y-[4vh]">
-            {Array.from({ length: 8 }).map((_, idx) => (
-              <div
-                key={`skel-${idx}`}
-                className="flex flex-col bg-white overflow-hidden rounded-[2vw] sm:rounded-[1.2vw] lg:rounded-[0.8vw] border border-gray-100 shadow-xs animate-pulse"
-              >
-                <div className="aspect-square w-full bg-gray-100" />
-                <div className="p-[3.5vw] sm:p-[2vw] lg:p-[1.2vw] space-y-3">
-                  <div className="h-4 bg-gray-100 rounded w-3/4 mx-auto" />
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-[2.5vw] sm:gap-x-[2vw] lg:gap-x-[1.5vw] gap-y-[3vh] sm:gap-y-[4vh] mt-[3vh]">
+          {Array.from({ length: 8 }).map((_, idx) => (
+            <div
+              key={`skel-${idx}`}
+              className="flex flex-col bg-white overflow-hidden rounded-[2vw] sm:rounded-[1.2vw] lg:rounded-[0.8vw] border border-gray-100 shadow-[0_2px_10px_rgba(0,0,0,0.03)] animate-pulse w-full"
+            >
+              <div className="aspect-square w-full bg-gray-100" />
+              <div className="p-[3.5vw] sm:p-[2vw] lg:p-[1.2vw] flex-1 flex flex-col justify-between space-y-3">
+                <div className="space-y-2">
+                  <div className="h-3.5 bg-gray-100 rounded w-4/5 mx-auto" />
+                  <div className="h-3.5 bg-gray-100 rounded w-3/5 mx-auto" />
+                </div>
+                <div className="space-y-2 pt-2">
                   <div className="h-4 bg-gray-100 rounded w-1/2 mx-auto" />
-                  <div className="h-8 bg-gray-100 rounded w-full mt-4" />
+                  <div className="h-3 bg-gray-100 rounded w-2/3 mx-auto" />
+                  <div className="h-4 bg-orange-50 rounded w-2/5 mx-auto" />
+                </div>
+                <div className="pt-3 border-t border-gray-100 flex items-center justify-between gap-2">
+                  <div className="h-3 bg-gray-100 rounded w-14 hidden sm:block" />
+                  <div className="h-8 bg-gray-100 rounded w-full sm:w-28" />
                 </div>
               </div>
-            ))}
-          </div>
+            </div>
+          ))}
         </div>
       ) : filteredProducts.length === 0 ? (
         <div className="text-center py-[8vh] sm:py-[10vh] bg-gray-50 rounded-[2vw] sm:rounded-[0.3vw] my-[3vh] px-[4vw]">

@@ -156,11 +156,46 @@ export default function SingleProductClient({ slug: propSlug }: { slug?: string 
   if (!product) {
     if (isLoadingProduct) {
       return (
-        <div className="w-[90%] mx-auto py-[16vh] text-center space-y-[2vh]">
-          <div className="w-8 h-8 border-2 border-gray-300 border-t-black rounded-full animate-spin mx-auto" />
-          <p className="text-gray-500 text-[3.4vw] sm:text-[1.1vw] uppercase tracking-widest font-medium">
-            Cargando producto...
-          </p>
+        <div className="w-[90%] max-w-[1280px] mx-auto py-[4vh] sm:py-[6vh] animate-pulse">
+          <div className="mb-[3vh]">
+            <div className="h-8 sm:h-10 bg-gray-100 rounded w-3/5 sm:w-2/5" />
+            <div className="w-full h-[1px] bg-gray-200 mt-[1.5vh]" />
+          </div>
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-[4vh] lg:gap-[3.5vw] items-start">
+            <div className="lg:col-span-7 space-y-[2vh]">
+              <div className="w-full aspect-square bg-gray-100 rounded-[1vw] sm:rounded-[0.5vw]" />
+              <div className="grid grid-cols-4 gap-3">
+                {Array.from({ length: 4 }).map((_, i) => (
+                  <div key={i} className="aspect-square bg-gray-100 rounded-md" />
+                ))}
+              </div>
+            </div>
+            <div className="lg:col-span-5 space-y-[2.5vh]">
+              <div className="space-y-3 pb-[1.5vh] border-b border-gray-100">
+                <div className="h-9 bg-orange-50 rounded w-1/2" />
+                <div className="h-6 bg-gray-100 rounded w-2/5" />
+                <div className="h-4 bg-gray-100 rounded w-3/5" />
+              </div>
+              <div className="space-y-2">
+                <div className="h-4 bg-gray-100 rounded w-1/3" />
+                <div className="flex gap-2">
+                  <div className="h-9 bg-gray-100 rounded w-20" />
+                  <div className="h-9 bg-gray-100 rounded w-20" />
+                  <div className="h-9 bg-gray-100 rounded w-20" />
+                </div>
+              </div>
+              <div className="space-y-2 pt-2 border-t border-gray-100">
+                <div className="h-4 bg-gray-100 rounded w-1/4 mb-2" />
+                <div className="h-3.5 bg-gray-100 rounded w-full" />
+                <div className="h-3.5 bg-gray-100 rounded w-5/6" />
+                <div className="h-3.5 bg-gray-100 rounded w-2/3" />
+              </div>
+              <div className="space-y-3 pt-2">
+                <div className="h-12 bg-gray-100 rounded w-full" />
+                <div className="h-12 bg-gray-100 rounded w-full" />
+              </div>
+            </div>
+          </div>
         </div>
       );
     }
