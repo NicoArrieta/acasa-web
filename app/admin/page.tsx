@@ -10,10 +10,13 @@ import {
   DonWebFtpSettings,
   InstallmentPlan,
   StoreSettings,
+  Supplier,
 } from "@/lib/types";
 import { CATEGORIES } from "@/lib/data";
 import MediaLibraryView from "@/components/MediaLibraryView";
 import CategoriesManagerView from "@/components/CategoriesManagerView";
+import SuppliersManagerView from "@/components/SuppliersManagerView";
+import SupplierSelectorField from "@/components/SupplierSelectorField";
 import AttributesManagerView from "@/components/AttributesManagerView";
 import OrdersManagerView from "@/components/OrdersManagerView";
 import SettingsManagerView from "@/components/SettingsManagerView";
@@ -26,6 +29,8 @@ import {
   getStoredMedia,
   getStoredCategories,
   fetchCategories,
+  getStoredSuppliers,
+  fetchSuppliers,
   getStoredAttributes,
   fetchAttributes,
   getStoredProducts,
@@ -47,6 +52,7 @@ import {
   calculateTransferPrice,
   formatCurrency,
 } from "@/lib/store";
+import { filterAdminProducts } from "@/lib/suppliers-utils";
 import {
   AnalyticsSummary,
   getAnalyticsSummary,
@@ -57,6 +63,7 @@ import {
   FolderTree,
   SlidersHorizontal,
   Package,
+  Truck,
   ShoppingCart,
   UploadCloud,
   ExternalLink,
@@ -114,10 +121,11 @@ function generatePageNumbers(currentPage: number, totalPages: number): (number |
 }
 
 export default function AdminDashboardPage() {
-  const [activeTab, setActiveTab] = useState<"dashboard" | "products" | "categories" | "attributes" | "media" | "orders" | "donweb" | "settings">("dashboard");
+  const [activeTab, setActiveTab] = useState<"dashboard" | "products" | "categories" | "suppliers" | "attributes" | "media" | "orders" | "donweb" | "settings">("dashboard");
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [attributesList, setAttributesList] = useState<GlobalAttribute[]>([]);
   const [categoriesList, setCategoriesList] = useState<Category[]>([]);
+  const [suppliersList, setSuppliersList] = useState<Supplier[]>([]);
   const [selectedSubcatFilter, setSelectedSubcatFilter] = useState<string>("all");
   const [carouselPreviewIdx, setCarouselPreviewIdx] = useState(0);
   const [isMediaPickerOpen, setIsMediaPickerOpen] = useState(false);
@@ -147,6 +155,7 @@ export default function AdminDashboardPage() {
   // Search & filter
   const [productSearch, setProductSearch] = useState("");
   const [selectedCatFilter, setSelectedCatFilter] = useState("all");
+  const [selectedSupplierFilter, setSelectedSupplierFilter] = useState("all");
   const [productsPage, setProductsPage] = useState(1);
 
   // Product Form state (Inline Section, NOT Modal)
@@ -241,6 +250,16 @@ export default function AdminDashboardPage() {
   }, []);
 
   useEffect(() => {
+    setSuppliersList(getStoredSuppliers());
+    fetchSuppliers().then((list) => setSuppliersList(list));
+    const handleSupUpdate = () => {
+      setSuppliersList(getStoredSuppliers());
+    };
+    window.addEventListener("suppliers_updated", handleSupUpdate);
+    return () => window.removeEventListener("suppliers_updated", handleSupUpdate);
+  }, []);
+
+  useEffect(() => {
     const m = getStoredMedia();
     setMediaLibraryCount(m.length);
     getMediaLibrary().then((list) => setMediaLibraryCount(list.length));
@@ -304,8 +323,12 @@ export default function AdminDashboardPage() {
 
   // Helper to start editing a product and record initial snapshot
   const startEditingProduct = (prod: Partial<Product>) => {
-    setEditingProduct(prod);
-    initialProductSnapshotRef.current = JSON.stringify(prod);
+    const normalized: Partial<Product> = {
+      ...prod,
+      supplierId: prod.supplierId ?? null,
+    };
+    setEditingProduct(normalized);
+    initialProductSnapshotRef.current = JSON.stringify(normalized);
   };
 
   // Helper to check if current editing product has unsaved changes
@@ -406,6 +429,7 @@ export default function AdminDashboardPage() {
           categories: finalCats,
           subcategory: finalSubcats[0] || "",
           subcategories: finalSubcats,
+          supplierId: editingProduct.supplierId ?? null,
           updatedAt: new Date().toISOString().split("T")[0],
         };
         if (existingIdx > -1) {
@@ -436,6 +460,7 @@ export default function AdminDashboardPage() {
           subcategory: finalSubcats[0] || "",
           subcategories: finalSubcats,
           linea: editingProduct.linea || "practica",
+          supplierId: editingProduct.supplierId ?? null,
           entrega48hs: Boolean(editingProduct.entrega48hs),
           productType: editingProduct.productType || "simple",
           attributes: editingProduct.attributes || [],
@@ -615,22 +640,11 @@ export default function AdminDashboardPage() {
     .reduce((acc, o) => acc + o.total, 0);
   const activeOrdersCount = orders.filter((o) => o.status === "processing" || o.status === "pending").length;
 
-  const filteredProducts = products.filter((p) => {
-    if (selectedCatFilter !== "all") {
-      const matchCat =
-        p.category === selectedCatFilter || (p.categories && p.categories.includes(selectedCatFilter));
-      if (!matchCat) return false;
-    }
-    if (selectedSubcatFilter !== "all") {
-      const matchSub =
-        p.subcategory === selectedSubcatFilter || (p.subcategories && p.subcategories.includes(selectedSubcatFilter));
-      if (!matchSub) return false;
-    }
-    if (productSearch.trim()) {
-      const q = productSearch.toLowerCase();
-      return p.title.toLowerCase().includes(q) || p.sku?.toLowerCase().includes(q);
-    }
-    return true;
+  const filteredProducts = filterAdminProducts(products, {
+    category: selectedCatFilter,
+    subcategory: selectedSubcatFilter,
+    supplierId: selectedSupplierFilter,
+    search: productSearch,
   });
 
   const availableFilterSubcategories =
@@ -641,11 +655,13 @@ export default function AdminDashboardPage() {
   const hasActiveFilters =
     selectedCatFilter !== "all" ||
     selectedSubcatFilter !== "all" ||
+    selectedSupplierFilter !== "all" ||
     productSearch.trim() !== "";
 
   const handleClearFilters = () => {
     setSelectedCatFilter("all");
     setSelectedSubcatFilter("all");
+    setSelectedSupplierFilter("all");
     setProductSearch("");
     setProductsPage(1);
   };
@@ -859,6 +875,49 @@ export default function AdminDashboardPage() {
             {sidebarCollapsed && (
               <span className="absolute top-2 right-2 text-[9px] px-1.5 py-0.2 rounded-full font-bold bg-[#b85000] text-white">
                 {categoriesList.length}
+              </span>
+            )}
+          </button>
+
+          {/* Suppliers */}
+          <button
+            onClick={() => {
+              safelyNavigate(() => {
+                setActiveTab("suppliers");
+                setEditingProduct(null);
+              });
+            }}
+            title={sidebarCollapsed ? "Gestión de Proveedores" : undefined}
+            className={`w-full flex items-center transition-all duration-200 text-left font-bold relative group ${
+              sidebarCollapsed
+                ? `justify-center py-2.5 rounded-xl ${
+                    activeTab === "suppliers"
+                      ? "bg-white text-[#FC7D00] shadow-md"
+                      : "text-white hover:bg-black/10"
+                  }`
+                : `space-x-3 px-3.5 py-2.5 rounded-xl ${
+                    activeTab === "suppliers"
+                      ? "bg-white text-[#FC7D00] shadow-md"
+                      : "text-white hover:bg-black/10"
+                  }`
+            }`}
+          >
+            <Truck size={20} className={activeTab === "suppliers" ? "text-[#FC7D00]" : "text-white"} />
+            {!sidebarCollapsed && (
+              <div className="flex-1 flex justify-between items-center">
+                <span className="tracking-wide text-[13px]">Proveedores</span>
+                <span
+                  className={`text-[11px] px-2.5 py-0.5 rounded-full font-bold ${
+                    activeTab === "suppliers" ? "bg-[#FC7D00] text-white" : "bg-[#b85000] text-white"
+                  }`}
+                >
+                  {suppliersList.length}
+                </span>
+              </div>
+            )}
+            {sidebarCollapsed && (
+              <span className="absolute top-2 right-2 text-[9px] px-1.5 py-0.2 rounded-full font-bold bg-[#b85000] text-white">
+                {suppliersList.length}
               </span>
             )}
           </button>
@@ -1189,6 +1248,31 @@ export default function AdminDashboardPage() {
               <button
                 onClick={() => {
                   safelyNavigate(() => {
+                    setActiveTab("suppliers");
+                    setEditingProduct(null);
+                    setMobileMenuOpen(false);
+                  });
+                }}
+                className={`w-full flex items-center justify-between px-3.5 py-3 rounded-xl font-bold transition-all text-left cursor-pointer ${
+                  activeTab === "suppliers" ? "bg-white text-[#FC7D00] shadow-md" : "text-white hover:bg-black/10"
+                }`}
+              >
+                <div className="flex items-center space-x-3">
+                  <Truck size={20} />
+                  <span className="tracking-wide text-[13px]">Proveedores</span>
+                </div>
+                <span
+                  className={`text-[11px] px-2.5 py-0.5 rounded-full font-bold ${
+                    activeTab === "suppliers" ? "bg-[#FC7D00] text-white" : "bg-[#b85000] text-white"
+                  }`}
+                >
+                  {suppliersList.length}
+                </span>
+              </button>
+
+              <button
+                onClick={() => {
+                  safelyNavigate(() => {
                     setActiveTab("attributes");
                     setEditingProduct(null);
                     setMobileMenuOpen(false);
@@ -1321,6 +1405,7 @@ export default function AdminDashboardPage() {
               {activeTab === "dashboard" && "Tablero de Tráfico & Conversión en Tiempo Real"}
               {activeTab === "products" && (editingProduct ? "Configuración y Detalle del Mueble" : "Gestión y Catálogo de Muebles")}
               {activeTab === "categories" && "Gestión de Categorías & Subcategorías"}
+              {activeTab === "suppliers" && "Gestión de Proveedores"}
               {activeTab === "attributes" && "Atributos & Variaciones (WooCommerce)"}
               {activeTab === "media" && "Biblioteca Multimedia"}
               {activeTab === "orders" && "Gestión de Pedidos & Checkout"}
@@ -2262,6 +2347,24 @@ export default function AdminDashboardPage() {
                           })()}
                         </div>
 
+                        {/* Proveedor del Producto (independiente de Categorías, máx 1) */}
+                        <SupplierSelectorField
+                          suppliers={suppliersList}
+                          value={editingProduct.supplierId ?? null}
+                          onChange={(supplierId) =>
+                            setEditingProduct((prev) => (prev ? { ...prev, supplierId } : prev))
+                          }
+                          onSupplierCreated={(created) => {
+                            setSuppliersList((prev) =>
+                              prev.some((s) => s.id === created.id)
+                                ? prev
+                                : [...prev, created].sort((a, b) =>
+                                    a.name.localeCompare(b.name, "es", { sensitivity: "base" })
+                                  )
+                            );
+                          }}
+                        />
+
                         {/* Descriptions */}
                         <div>
                           <label className="block font-semibold text-gray-700 mb-1.5 uppercase tracking-wider text-[11px]">
@@ -3195,6 +3298,24 @@ export default function AdminDashboardPage() {
                         </select>
                       )}
 
+                      {/* Supplier Filter */}
+                      <select
+                        aria-label="Filtrar por proveedor"
+                        value={selectedSupplierFilter}
+                        onChange={(e) => {
+                          setSelectedSupplierFilter(e.target.value);
+                          setProductsPage(1);
+                        }}
+                        className="w-full sm:w-auto text-xs border border-gray-300 rounded-xl px-3 py-2.5 outline-none bg-white font-medium"
+                      >
+                        <option value="all">Todos los proveedores</option>
+                        {suppliersList.map((sup) => (
+                          <option key={sup.id} value={sup.id}>
+                            {sup.name}
+                          </option>
+                        ))}
+                      </select>
+
                       {/* Clear Filters Button */}
                       {hasActiveFilters && (
                         <button
@@ -3363,7 +3484,15 @@ export default function AdminDashboardPage() {
                                   )}
                                 </div>
                               </td>
-                              <td className="p-4 uppercase font-bold text-gray-600 text-[11px]">{p.category}</td>
+                              <td className="p-4 uppercase font-bold text-gray-600 text-[11px]">
+                                <div>{p.category}</div>
+                                {p.supplierId && (
+                                  <div className="text-[10px] font-medium normal-case text-gray-400 mt-0.5 flex items-center gap-1">
+                                    <Truck size={10} className="text-[#FC7D00]" />
+                                    <span>{suppliersList.find((s) => s.id === p.supplierId)?.name || "Proveedor"}</span>
+                                  </div>
+                                )}
+                              </td>
                               <td className="p-4 text-right">
                                 <div className="flex items-center justify-end space-x-1.5">
                                   <a
@@ -3465,6 +3594,14 @@ export default function AdminDashboardPage() {
                                   <span>SKU: {p.sku || "-"}</span>
                                   <span>·</span>
                                   <span className="uppercase text-gray-600 font-semibold">{p.category}</span>
+                                  {p.supplierId && (
+                                    <>
+                                      <span>·</span>
+                                      <span className="text-gray-600 font-sans">
+                                        {suppliersList.find((s) => s.id === p.supplierId)?.name || "Proveedor"}
+                                      </span>
+                                    </>
+                                  )}
                                 </div>
                               </div>
                             </div>
@@ -3644,6 +3781,9 @@ export default function AdminDashboardPage() {
 
                               {/* TAB: CATEGORIES */}
           {activeTab === "categories" && <CategoriesManagerView />}
+
+          {/* TAB: SUPPLIERS */}
+          {activeTab === "suppliers" && <SuppliersManagerView />}
 
           {/* TAB: ATTRIBUTES & VARIATIONS */}
           {activeTab === "attributes" && <AttributesManagerView />}

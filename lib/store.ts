@@ -7,14 +7,17 @@ import {
   GlobalAttribute,
   InstallmentPlan,
   StoreSettings,
+  Supplier,
 } from "./types";
 import { INITIAL_PRODUCTS, INITIAL_ORDERS, CATEGORIES, INITIAL_ATTRIBUTES } from "./data";
 import { supabase } from "./supabase";
+import { validateSupplierName } from "./suppliers-utils";
 
 const STORAGE_KEYS = {
   PRODUCTS: "acasa_products_v3",
   ORDERS: "acasa_orders_v1",
   CATEGORIES: "acasa_categories_v1",
+  SUPPLIERS: "acasa_suppliers_v1",
   ATTRIBUTES: "acasa_attributes_v1",
   DONWEB: "acasa_donweb_config_v1",
   MEDIA: "acasa_media_library_v1",
@@ -161,6 +164,7 @@ export function mapSupabaseRowToProduct(row: any): Product {
     subcategory: subcategories[0] || row.subcategory || "",
     subcategories: subcategories,
     linea: row.linea || "practica",
+    supplierId: row.supplier_id ?? null,
     stock: row.stock !== null && row.stock !== undefined ? Number(row.stock) : 10,
     featured: Boolean(row.featured),
     isNewArrival: Boolean(row.is_new_arrival),
@@ -210,6 +214,7 @@ export function mapProductToSupabaseRow(p: Product): any {
     subcategory: subcats[0] || p.subcategory || "",
     subcategories: subcats,
     linea: p.linea || "practica",
+    supplier_id: p.supplierId ? p.supplierId : null,
     stock: Number(p.stock ?? 10),
     featured: Boolean(p.featured),
     is_new_arrival: Boolean(p.isNewArrival),
@@ -263,7 +268,7 @@ export const PILL_CATEGORY_MAP: Record<string, string[]> = {
 };
 
 const CATALOG_LITE_COLUMNS =
-  "id,slug,title,sku,short_description,regular_price,sale_price,category,categories,subcategory,subcategories,linea,stock,featured,is_new_arrival,entrega48hs,product_type,images,dimensions,created_at,updated_at";
+  "id,slug,title,sku,short_description,regular_price,sale_price,category,categories,subcategory,subcategories,linea,supplier_id,stock,featured,is_new_arrival,entrega48hs,product_type,images,dimensions,created_at,updated_at";
 const CACHE_TTL_MS = 5 * 60 * 1000;
 
 let memoryProductsCache: Product[] | null = null;
@@ -684,8 +689,7 @@ export async function fetchProductBySlug(slug: string): Promise<Product | null> 
       if (!error && data) {
         const mapped = mapSupabaseRowToProduct(data);
         productBySlugCache.set(slug, mapped);
-        catalogPageCache.clear();
-    if (memoryProductsCache) {
+        if (memoryProductsCache) {
           const idx = memoryProductsCache.findIndex((p) => p.slug === slug || p.id === mapped.id);
           if (idx > -1) memoryProductsCache[idx] = mapped;
           else memoryProductsCache.unshift(mapped);
@@ -761,6 +765,14 @@ export async function deleteProductFromSupabase(id: string): Promise<{ success: 
     }
 
     catalogPageCache.clear();
+    catalogPageCache.clear();
+
+    if (memoryFullProductsCache) {
+      memoryFullProductsCache = memoryFullProductsCache.map((p) =>
+        p.supplierId === id ? { ...p, supplierId: null } : p
+      );
+    }
+
     if (memoryProductsCache) {
       memoryProductsCache = memoryProductsCache.filter((p) => p.id !== id);
     }
@@ -1409,4 +1421,240 @@ export function getWhatsappNumberForLine(
     return sanitizeWhatsappPhone(cfg.whatsappPremium || cfg.whatsappPractica);
   }
   return sanitizeWhatsappPhone(cfg.whatsappPractica || cfg.whatsappPremium);
+}
+
+// =========================================================================
+// PROVEEDORES (Tabla `suppliers` en Supabase + Cache + Evento `suppliers_updated`)
+// =========================================================================
+export function mapSupabaseRowToSupplier(row: any): Supplier {
+  return {
+    id: row.id,
+    name: row.name,
+    slug: row.slug,
+    contact: row.contact || undefined,
+    notes: row.notes || undefined,
+    createdAt: row.created_at || undefined,
+    updatedAt: row.updated_at || undefined,
+  };
+}
+
+export function mapSupplierToSupabaseRow(s: Supplier): any {
+  return {
+    id: s.id,
+    name: s.name.trim(),
+    slug: s.slug.trim(),
+    contact: s.contact?.trim() || null,
+    notes: s.notes?.trim() || null,
+    updated_at: new Date().toISOString(),
+  };
+}
+
+let memorySuppliersCache: Supplier[] | null = null;
+let inFlightSuppliersPromise: Promise<Supplier[]> | null = null;
+let isFetchingSuppliers = false;
+
+function persistSuppliersCache(suppliers: Supplier[], dispatch = true) {
+  const sorted = [...suppliers].sort((a, b) => a.name.localeCompare(b.name, "es", { sensitivity: "base" }));
+  memorySuppliersCache = sorted;
+  if (typeof window !== "undefined") {
+    try {
+      localStorage.setItem(STORAGE_KEYS.SUPPLIERS, JSON.stringify(sorted));
+    } catch {}
+    if (dispatch) {
+      window.dispatchEvent(new Event("suppliers_updated"));
+    }
+  }
+  return sorted;
+}
+
+export async function fetchSuppliers(): Promise<Supplier[]> {
+  if (inFlightSuppliersPromise) {
+    return inFlightSuppliersPromise;
+  }
+
+  inFlightSuppliersPromise = (async () => {
+    try {
+      const { data, error } = await supabase
+        .from("suppliers")
+        .select("*")
+        .order("name", { ascending: true });
+
+      if (!error && Array.isArray(data)) {
+        const mapped = data.map(mapSupabaseRowToSupplier);
+        return persistSuppliersCache(mapped, true);
+      }
+      if (error) {
+        console.error("Error fetching suppliers from Supabase:", error);
+      }
+    } catch (err) {
+      console.error("Failed to fetch suppliers from Supabase:", err);
+    }
+
+    if (memorySuppliersCache) return memorySuppliersCache;
+    if (typeof window !== "undefined") {
+      try {
+        const item = localStorage.getItem(STORAGE_KEYS.SUPPLIERS);
+        if (item) return JSON.parse(item) as Supplier[];
+      } catch {}
+    }
+    return [];
+  })().finally(() => {
+    inFlightSuppliersPromise = null;
+  });
+
+  return inFlightSuppliersPromise;
+}
+
+export function getStoredSuppliers(): Supplier[] {
+  if (memorySuppliersCache) return memorySuppliersCache;
+  if (typeof window === "undefined") return [];
+
+  if (!isFetchingSuppliers) {
+    isFetchingSuppliers = true;
+    fetchSuppliers().finally(() => {
+      isFetchingSuppliers = false;
+    });
+  }
+
+  try {
+    const item = localStorage.getItem(STORAGE_KEYS.SUPPLIERS);
+    return item ? (JSON.parse(item) as Supplier[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function createSupplierInSupabase(input: {
+  name: string;
+  contact?: string;
+  notes?: string;
+}): Promise<{ success: boolean; data?: Supplier; error?: string }> {
+  const current = memorySuppliersCache ?? (await fetchSuppliers());
+  const validation = validateSupplierName(input.name, current);
+  if (!validation.valid) {
+    return { success: false, error: validation.error };
+  }
+
+  const now = new Date().toISOString();
+  const newSupplier: Supplier = {
+    id: `sup_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    name: validation.trimmedName,
+    slug: validation.slug,
+    contact: input.contact?.trim() || undefined,
+    notes: input.notes?.trim() || undefined,
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  try {
+    const { data, error } = await supabase
+      .from("suppliers")
+      .insert({
+        ...mapSupplierToSupabaseRow(newSupplier),
+        created_at: now,
+      })
+      .select()
+      .maybeSingle();
+
+    if (error) {
+      const msg =
+        error.code === "23505"
+          ? "Ya existe un proveedor con ese nombre o identificador."
+          : error.message || "Error al crear proveedor en Supabase.";
+      return { success: false, error: msg };
+    }
+
+    const saved = data ? mapSupabaseRowToSupplier(data) : newSupplier;
+    persistSuppliersCache([...current.filter((s) => s.id !== saved.id), saved], true);
+    return { success: true, data: saved };
+  } catch (err: any) {
+    return { success: false, error: err?.message || "Error inesperado al crear proveedor." };
+  }
+}
+
+export async function updateSupplierInSupabase(
+  supplier: Supplier
+): Promise<{ success: boolean; data?: Supplier; error?: string }> {
+  const current = memorySuppliersCache ?? (await fetchSuppliers());
+  const validation = validateSupplierName(supplier.name, current, supplier.id);
+  if (!validation.valid) {
+    return { success: false, error: validation.error };
+  }
+
+  const normalizedSupplier: Supplier = {
+    ...supplier,
+    name: validation.trimmedName,
+    slug: validation.slug,
+    contact: supplier.contact?.trim() || undefined,
+    notes: supplier.notes?.trim() || undefined,
+  };
+
+  try {
+    const { data, error } = await supabase
+      .from("suppliers")
+      .update(mapSupplierToSupabaseRow(normalizedSupplier))
+      .eq("id", supplier.id)
+      .select()
+      .maybeSingle();
+
+    if (error) {
+      const msg =
+        error.code === "23505"
+          ? "Ya existe un proveedor con ese nombre o identificador."
+          : error.message || "Error al actualizar proveedor en Supabase.";
+      return { success: false, error: msg };
+    }
+
+    const saved = data ? mapSupabaseRowToSupplier(data) : normalizedSupplier;
+    persistSuppliersCache(
+      current.map((s) => (s.id === saved.id ? saved : s)),
+      true
+    );
+    return { success: true, data: saved };
+  } catch (err: any) {
+    return { success: false, error: err?.message || "Error inesperado al actualizar proveedor." };
+  }
+}
+
+export async function deleteSupplierFromSupabase(
+  id: string
+): Promise<{ success: boolean; error?: string }> {
+  try {
+    const { error } = await supabase.from("suppliers").delete().eq("id", id);
+    if (error) {
+      return { success: false, error: error.message || "Error al eliminar proveedor en Supabase." };
+    }
+
+    const current = memorySuppliersCache || getStoredSuppliers();
+    persistSuppliersCache(
+      current.filter((s) => s.id !== id),
+      true
+    );
+
+    catalogPageCache.clear();
+
+    if (memoryFullProductsCache) {
+      memoryFullProductsCache = memoryFullProductsCache.map((p) =>
+        p.supplierId === id ? { ...p, supplierId: null } : p
+      );
+    }
+
+    if (memoryProductsCache) {
+      let changed = false;
+      memoryProductsCache = memoryProductsCache.map((p) => {
+        if (p.supplierId === id) {
+          changed = true;
+          return { ...p, supplierId: null };
+        }
+        return p;
+      });
+      if (changed && typeof window !== "undefined") {
+        window.dispatchEvent(new Event("products_updated"));
+      }
+    }
+
+    return { success: true };
+  } catch (err: any) {
+    return { success: false, error: err?.message || "Error inesperado al eliminar proveedor." };
+  }
 }
