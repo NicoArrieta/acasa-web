@@ -156,7 +156,7 @@ export default function SuppliersManagerView() {
   });
 
   return (
-    <div className="space-y-6">
+    <div className="w-[96%] sm:w-[97%] mx-auto space-y-4 animate-fadeIn">
       {/* Header Bar */}
       <div className="bg-white p-5 sm:p-6 rounded-2xl border border-gray-200/80 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center space-x-3.5">
