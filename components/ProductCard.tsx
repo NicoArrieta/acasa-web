@@ -14,7 +14,7 @@ import {
   calculateTransferPrice,
 } from "@/lib/store";
 import { useCart } from "@/context/CartContext";
-import { Check, ChevronLeft, ChevronRight, Zap } from "lucide-react";
+import { Check, Zap } from "lucide-react";
 
 interface ProductCardProps {
   product: Product;
@@ -25,7 +25,26 @@ export default function ProductCard({ product, contextLinea }: ProductCardProps)
   const { addToCart } = useCart();
   const [justAdded, setJustAdded] = useState(false);
   const [activeImgIndex, setActiveImgIndex] = useState(0);
+  const [isHovered, setIsHovered] = useState(false);
+  const [hasHovered, setHasHovered] = useState(false);
   const [storeSettings, setStoreSettings] = useState<StoreSettings>(() => getStoredSettings());
+
+  const imagesList =
+    product.images && product.images.length > 0 ? product.images : ["/placeholder.jpg"];
+
+  useEffect(() => {
+    if (!isHovered || imagesList.length <= 1) {
+      setActiveImgIndex(0);
+      return;
+    }
+
+    setActiveImgIndex(1);
+    const interval = setInterval(() => {
+      setActiveImgIndex((prev) => (prev + 1) % imagesList.length);
+    }, 1250);
+
+    return () => clearInterval(interval);
+  }, [isHovered, imagesList.length]);
 
   const hrefLinea =
     contextLinea ||
@@ -82,13 +101,39 @@ export default function ProductCard({ product, contextLinea }: ProductCardProps)
       {/* 1. Image container - Flush to the top and side borders */}
       <Link
         href={productHref}
+        onMouseEnter={() => {
+          setIsHovered(true);
+          setHasHovered(true);
+        }}
+        onMouseLeave={() => setIsHovered(false)}
         className="block relative aspect-square w-full overflow-hidden bg-gray-50 cursor-pointer"
       >
-        <img
-          src={product.images[0] || "/placeholder.jpg"}
-          alt={product.title}
-          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700 ease-out"
-        />
+        {(hasHovered ? imagesList : [imagesList[0]]).map((imgUrl, idx) => (
+          <img
+            key={`${product.id}-img-${idx}`}
+            src={imgUrl}
+            alt={product.title}
+            className={`absolute inset-0 w-full h-full object-cover object-center group-hover:scale-105 transition-all duration-500 ease-out ${
+              idx === activeImgIndex ? "opacity-100 z-[1]" : "opacity-0 z-0 pointer-events-none"
+            }`}
+          />
+        ))}
+
+        {/* Carousel dots on hover when product has multiple images */}
+        {imagesList.length > 1 && (
+          <div className="absolute bottom-[1.8vw] sm:bottom-[0.8vw] left-1/2 -translate-x-1/2 flex items-center gap-[1vw] sm:gap-[0.35vw] bg-black/45 backdrop-blur-xs px-[2vw] sm:px-[0.65vw] py-[0.35vh] rounded-full opacity-0 group-hover:opacity-100 transition-opacity duration-300 z-10 pointer-events-none">
+            {imagesList.slice(0, 6).map((_, dotIdx) => (
+              <span
+                key={dotIdx}
+                className={`rounded-full transition-all duration-300 ${
+                  dotIdx === activeImgIndex % Math.min(imagesList.length, 6)
+                    ? "w-[1.6vw] sm:w-[0.45vw] h-[1.6vw] sm:h-[0.45vw] bg-white"
+                    : "w-[1.1vw] sm:w-[0.32vw] h-[1.1vw] sm:h-[0.32vw] bg-white/50"
+                }`}
+              />
+            ))}
+          </div>
+        )}
 
         {/* Badge if on sale */}
         {hasDiscount && (
