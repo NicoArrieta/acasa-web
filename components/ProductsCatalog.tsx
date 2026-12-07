@@ -84,7 +84,8 @@ export default function ProductsCatalog({
   const minParam = searchParams.get("min");
   const maxParam = searchParams.get("max");
 
-  const [products, setProducts] = useState<Product[]>([]);
+  const [products, setProducts] = useState<Product[]>(() => getStoredProducts());
+  const [isLoading, setIsLoading] = useState<boolean>(() => getStoredProducts().length === 0);
   const [categories, setCategories] = useState<Category[]>(CATEGORIES);
   const [selectedCategory, setSelectedCategory] = useState<string>(categoryParam);
   const [selectedSubcategory, setSelectedSubcategory] = useState<string>(subcategoryParam);
@@ -96,15 +97,27 @@ export default function ProductsCatalog({
 
   // Load products from store / Supabase
   useEffect(() => {
-    setProducts(getStoredProducts());
-    fetchProducts().then((live) => {
-      if (live && live.length > 0) {
-        setProducts(live);
-      }
-    });
+    const cached = getStoredProducts();
+    if (cached && cached.length > 0) {
+      setProducts(cached);
+      setIsLoading(false);
+    }
+    fetchProducts()
+      .then((live) => {
+        if (live && live.length > 0) {
+          setProducts(live);
+        }
+      })
+      .finally(() => {
+        setIsLoading(false);
+      });
 
     const handleUpdate = () => {
-      setProducts(getStoredProducts());
+      const updated = getStoredProducts();
+      if (updated && updated.length > 0) {
+        setProducts(updated);
+        setIsLoading(false);
+      }
     };
     window.addEventListener("products_updated", handleUpdate);
     return () => window.removeEventListener("products_updated", handleUpdate);
@@ -353,7 +366,9 @@ export default function ProductsCatalog({
         <div className="mb-[2.5vh] sm:mb-[3vh]">
           {customHeader}
           <p className="text-[3.2vw] sm:text-[1.4vw] lg:text-[0.75vw] text-gray-500 mt-[1.2vh] uppercase tracking-widest">
-            {filteredProducts.length > 0
+            {isLoading && filteredProducts.length === 0
+              ? "Cargando productos..."
+              : filteredProducts.length > 0
               ? `Mostrando ${Math.min((currentPage - 1) * PRODUCTS_PER_PAGE + 1, filteredProducts.length)}–${Math.min(
                   currentPage * PRODUCTS_PER_PAGE,
                   filteredProducts.length
@@ -382,7 +397,9 @@ export default function ProductsCatalog({
             )}
           </div>
           <p className="text-[3.2vw] sm:text-[1.4vw] lg:text-[0.75vw] text-gray-500 mt-[0.5vh] uppercase tracking-widest">
-            {filteredProducts.length > 0
+            {isLoading && filteredProducts.length === 0
+              ? "Cargando productos..."
+              : filteredProducts.length > 0
               ? `Mostrando ${Math.min((currentPage - 1) * PRODUCTS_PER_PAGE + 1, filteredProducts.length)}–${Math.min(
                   currentPage * PRODUCTS_PER_PAGE,
                   filteredProducts.length
@@ -544,7 +561,29 @@ export default function ProductsCatalog({
       )}
 
       {/* Products Grid: 2 columns on mobile, 3 on tablet, 4 on desktop */}
-      {filteredProducts.length === 0 ? (
+      {isLoading && filteredProducts.length === 0 ? (
+        <div className="mt-[3vh]">
+          <div className="flex items-center justify-center gap-3 pb-6 text-gray-500 text-xs sm:text-sm uppercase tracking-widest">
+            <div className="w-5 h-5 border-2 border-gray-300 border-t-black rounded-full animate-spin" />
+            <span>Cargando catálogo...</span>
+          </div>
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-[2.5vw] sm:gap-x-[2vw] lg:gap-x-[1.5vw] gap-y-[3vh] sm:gap-y-[4vh]">
+            {Array.from({ length: 8 }).map((_, idx) => (
+              <div
+                key={`skel-${idx}`}
+                className="flex flex-col bg-white overflow-hidden rounded-[2vw] sm:rounded-[1.2vw] lg:rounded-[0.8vw] border border-gray-100 shadow-xs animate-pulse"
+              >
+                <div className="aspect-square w-full bg-gray-100" />
+                <div className="p-[3.5vw] sm:p-[2vw] lg:p-[1.2vw] space-y-3">
+                  <div className="h-4 bg-gray-100 rounded w-3/4 mx-auto" />
+                  <div className="h-4 bg-gray-100 rounded w-1/2 mx-auto" />
+                  <div className="h-8 bg-gray-100 rounded w-full mt-4" />
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : filteredProducts.length === 0 ? (
         <div className="text-center py-[8vh] sm:py-[10vh] bg-gray-50 rounded-[2vw] sm:rounded-[0.3vw] my-[3vh] px-[4vw]">
           <h3 className="font-heading font-bold text-[4.5vw] sm:text-[2vw] lg:text-[1.2vw] uppercase tracking-wider text-black mb-[1vh]">
             No se encontraron productos

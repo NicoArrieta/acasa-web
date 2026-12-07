@@ -132,7 +132,8 @@ export default function AdminDashboardPage() {
   };
 
   // State
-  const [products, setProducts] = useState<Product[]>([]);
+  const [products, setProducts] = useState<Product[]>(() => getStoredProducts());
+  const [isLoadingProducts, setIsLoadingProducts] = useState<boolean>(() => getStoredProducts().length === 0);
   const [orders, setOrders] = useState<Order[]>([]);
   const [donwebConfig, setDonwebConfig] = useState<DonWebFtpSettings>(getStoredDonWebConfig());
   const [storeSettings, setStoreSettings] = useState<StoreSettings>(getStoredSettings());
@@ -176,9 +177,18 @@ export default function AdminDashboardPage() {
   };
 
   useEffect(() => {
-    setProducts(getStoredProducts());
-    fetchProducts().then((prods) => setProducts(prods));
-    const handleProdsUpdate = () => setProducts(getStoredProducts());
+    const cached = getStoredProducts();
+    if (cached && cached.length > 0) {
+      setProducts(cached);
+    }
+    fetchProducts({ full: true })
+      .then((prods) => setProducts(prods))
+      .finally(() => setIsLoadingProducts(false));
+    const handleProdsUpdate = () => {
+      const updated = getStoredProducts();
+      setProducts(updated);
+      if (updated.length > 0) setIsLoadingProducts(false);
+    };
     window.addEventListener("products_updated", handleProdsUpdate);
 
     setOrders(getStoredOrders());
@@ -3244,7 +3254,18 @@ export default function AdminDashboardPage() {
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-gray-100">
-                          {filteredProducts.length === 0 ? (
+                          {isLoadingProducts && filteredProducts.length === 0 ? (
+                            <tr>
+                              <td colSpan={7} className="p-12 text-center text-gray-500">
+                                <div className="flex flex-col items-center justify-center space-y-3">
+                                  <div className="w-7 h-7 border-2 border-gray-300 border-t-[#FC7D00] rounded-full animate-spin" />
+                                  <p className="font-bold text-sm text-gray-800">
+                                    Cargando catálogo de productos...
+                                  </p>
+                                </div>
+                              </td>
+                            </tr>
+                          ) : filteredProducts.length === 0 ? (
                             <tr>
                               <td colSpan={7} className="p-12 text-center text-gray-500">
                                 <div className="flex flex-col items-center justify-center space-y-3">
@@ -3379,7 +3400,16 @@ export default function AdminDashboardPage() {
 
                     {/* Mobile Product Cards List */}
                     <div className="md:hidden divide-y divide-gray-100">
-                      {filteredProducts.length === 0 ? (
+                      {isLoadingProducts && filteredProducts.length === 0 ? (
+                        <div className="p-8 text-center text-gray-500">
+                          <div className="flex flex-col items-center justify-center space-y-3">
+                            <div className="w-7 h-7 border-2 border-gray-300 border-t-[#FC7D00] rounded-full animate-spin" />
+                            <p className="font-bold text-sm text-gray-800">
+                              Cargando catálogo de productos...
+                            </p>
+                          </div>
+                        </div>
+                      ) : filteredProducts.length === 0 ? (
                         <div className="p-8 text-center text-gray-500">
                           <div className="flex flex-col items-center justify-center space-y-3">
                             <div className="w-12 h-12 rounded-2xl bg-gray-100 flex items-center justify-center text-gray-400">

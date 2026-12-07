@@ -113,11 +113,19 @@ export default function SingleProductClient({ slug: propSlug }: { slug?: string 
       setSelectedVariations((prev) => (Object.keys(prev).length ? prev : initialVars));
     };
 
+    if (!slug) {
+      setIsLoadingProduct(true);
+      return;
+    }
+
     const list = getStoredProducts();
     setAllProducts(list);
     const initialFound = list.find((p) => p.slug === slug);
     if (initialFound) {
       applyFoundProduct(initialFound);
+      setIsLoadingProduct(false);
+    } else {
+      setIsLoadingProduct(true);
     }
 
     // Always fetch live product from Supabase to guarantee fresh data & 48hs status

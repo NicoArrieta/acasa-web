@@ -233,60 +233,112 @@ export function mapProductToSupabaseRow(p: Product): any {
   };
 }
 
-let memoryProductsCache: Product[] | null = null;
-let inFlightProductsPromise: Promise<Product[]> | null = null;
+const CATALOG_LITE_COLUMNS =
+  "id,slug,title,sku,short_description,regular_price,sale_price,category,categories,subcategory,subcategories,linea,stock,featured,is_new_arrival,entrega48hs,product_type,images,dimensions,created_at,updated_at";
+const CACHE_TTL_MS = 5 * 60 * 1000;
 
-export async function fetchProducts(): Promise<Product[]> {
-  if (inFlightProductsPromise) {
-    return inFlightProductsPromise;
+let memoryProductsCache: Product[] | null = null;
+let memoryProductsFetchedAt = 0;
+let memoryFullProductsCache: Product[] | null = null;
+let memoryFullProductsFetchedAt = 0;
+let inFlightLitePromise: Promise<Product[]> | null = null;
+let inFlightFullPromise: Promise<Product[]> | null = null;
+
+async function fetchProductsFromSupabase(full: boolean): Promise<Product[]> {
+  const pageSize = 1000;
+  const cols = full ? "*" : CATALOG_LITE_COLUMNS;
+
+  const firstRes = await supabase
+    .from("products")
+    .select(cols, { count: "exact" })
+    .order("created_at", { ascending: false })
+    .order("id", { ascending: true })
+    .range(0, pageSize - 1);
+
+  if (firstRes.error) {
+    throw firstRes.error;
   }
 
-  inFlightProductsPromise = (async () => {
-    try {
-      const allRows: any[] = [];
-      let page = 0;
-      const pageSize = 1000;
-      let hadError = false;
+  const allRows: any[] = [...(firstRes.data || [])];
+  const totalCount = firstRes.count ?? allRows.length;
 
-      while (true) {
-        const from = page * pageSize;
+  if (totalCount > pageSize && allRows.length === pageSize) {
+    const totalPages = Math.ceil(totalCount / pageSize);
+    const remainingPages = Array.from({ length: totalPages - 1 }, (_, i) => i + 1);
+    const results = await Promise.all(
+      remainingPages.map((p) => {
+        const from = p * pageSize;
         const to = from + pageSize - 1;
-        const { data, error } = await supabase
+        return supabase
           .from("products")
-          .select("*")
+          .select(cols)
           .order("created_at", { ascending: false })
           .order("id", { ascending: true })
           .range(from, to);
+      })
+    );
+    for (const r of results) {
+      if (r.error) throw r.error;
+      if (r.data) allRows.push(...r.data);
+    }
+  }
 
-        if (error) {
-          hadError = true;
-          console.error("Error fetching products from Supabase:", error);
-          break;
-        }
-        if (!data || data.length === 0) break;
-        allRows.push(...data);
-        if (data.length < pageSize) break;
-        page++;
-      }
+  return allRows.map(mapSupabaseRowToProduct);
+}
 
-      if (!hadError) {
-        const mapped = allRows.map(mapSupabaseRowToProduct);
-        memoryProductsCache = mapped;
-        if (typeof window !== "undefined") {
-          window.dispatchEvent(new Event("products_updated"));
-        }
-        return mapped;
+export async function fetchProducts(options?: {
+  force?: boolean;
+  full?: boolean;
+}): Promise<Product[]> {
+  const wantFull = Boolean(options?.full);
+  const force = Boolean(options?.force);
+  const now = Date.now();
+
+  if (!force) {
+    if (wantFull && memoryFullProductsCache && now - memoryFullProductsFetchedAt < CACHE_TTL_MS) {
+      return memoryFullProductsCache;
+    }
+    if (!wantFull) {
+      if (memoryFullProductsCache && now - memoryFullProductsFetchedAt < CACHE_TTL_MS) {
+        return memoryFullProductsCache;
       }
+      if (memoryProductsCache && now - memoryProductsFetchedAt < CACHE_TTL_MS) {
+        return memoryProductsCache;
+      }
+    }
+  }
+
+  if (wantFull && inFlightFullPromise) return inFlightFullPromise;
+  if (!wantFull && inFlightLitePromise) return inFlightLitePromise;
+  if (!wantFull && inFlightFullPromise) return inFlightFullPromise;
+
+  const promise = (async () => {
+    try {
+      const mapped = await fetchProductsFromSupabase(wantFull);
+      const ts = Date.now();
+      memoryProductsCache = mapped;
+      memoryProductsFetchedAt = ts;
+      if (wantFull) {
+        memoryFullProductsCache = mapped;
+        memoryFullProductsFetchedAt = ts;
+      }
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new Event("products_updated"));
+      }
+      return mapped;
     } catch (err) {
       console.error("Failed to fetch products from Supabase:", err);
+      return (wantFull ? memoryFullProductsCache : memoryProductsCache) || INITIAL_PRODUCTS;
     }
-
-    return memoryProductsCache || INITIAL_PRODUCTS;
   })().finally(() => {
-    inFlightProductsPromise = null;
+    if (wantFull) inFlightFullPromise = null;
+    else inFlightLitePromise = null;
   });
 
-  return inFlightProductsPromise;
+  if (wantFull) inFlightFullPromise = promise;
+  else inFlightLitePromise = promise;
+
+  return promise;
 }
 
 export async function fetchProductBySlug(slug: string): Promise<Product | null> {
@@ -349,6 +401,11 @@ export async function saveProductToSupabase(
     } else {
       memoryProductsCache.unshift(saved);
     }
+    if (memoryFullProductsCache) {
+      const fIdx = memoryFullProductsCache.findIndex((p) => p.id === saved.id || p.slug === saved.slug);
+      if (fIdx > -1) memoryFullProductsCache[fIdx] = saved;
+      else memoryFullProductsCache.unshift(saved);
+    }
 
     if (typeof window !== "undefined") {
       window.dispatchEvent(new Event("products_updated"));
@@ -371,6 +428,9 @@ export async function deleteProductFromSupabase(id: string): Promise<{ success: 
 
     if (memoryProductsCache) {
       memoryProductsCache = memoryProductsCache.filter((p) => p.id !== id);
+    }
+    if (memoryFullProductsCache) {
+      memoryFullProductsCache = memoryFullProductsCache.filter((p) => p.id !== id);
     }
 
     if (typeof window !== "undefined") {
@@ -565,37 +625,54 @@ export function saveStoredDonWebConfig(cfg: DonWebFtpSettings): void {
 // CATEGORÍAS Y SUBCATEGORÍAS (Supabase Storage `system/categories.json` + Cache)
 // =========================================================================
 let memoryCategoriesCache: Category[] | null = null;
+let memoryCategoriesFetchedAt = 0;
+let inFlightCategoriesPromise: Promise<Category[]> | null = null;
 let isFetchingCategories = false;
 
-export async function fetchCategories(): Promise<Category[]> {
-  try {
-    const remote = await readSystemJson<Category[]>("categories.json");
-    if (Array.isArray(remote)) {
-      memoryCategoriesCache = remote;
-      if (typeof window !== "undefined") {
-        try {
-          localStorage.setItem(STORAGE_KEYS.CATEGORIES, JSON.stringify(remote));
-        } catch {}
-        window.dispatchEvent(new Event("categories_updated"));
-      }
-      return remote;
-    }
-  } catch (err) {
-    console.error("Failed to fetch categories from Supabase:", err);
+export async function fetchCategories(force = false): Promise<Category[]> {
+  if (!force && memoryCategoriesCache && Date.now() - memoryCategoriesFetchedAt < 60_000) {
+    return memoryCategoriesCache;
+  }
+  if (!force && inFlightCategoriesPromise) {
+    return inFlightCategoriesPromise;
   }
 
-  if (memoryCategoriesCache) return memoryCategoriesCache;
-  if (typeof window !== "undefined") {
+  inFlightCategoriesPromise = (async () => {
     try {
-      const item = localStorage.getItem(STORAGE_KEYS.CATEGORIES);
-      if (item) return JSON.parse(item);
-    } catch {}
-  }
-  return CATEGORIES;
+      const remote = await readSystemJson<Category[]>("categories.json");
+      if (Array.isArray(remote)) {
+        memoryCategoriesCache = remote;
+        memoryCategoriesFetchedAt = Date.now();
+        if (typeof window !== "undefined") {
+          try {
+            localStorage.setItem(STORAGE_KEYS.CATEGORIES, JSON.stringify(remote));
+          } catch {}
+          window.dispatchEvent(new Event("categories_updated"));
+        }
+        return remote;
+      }
+    } catch (err) {
+      console.error("Failed to fetch categories from Supabase:", err);
+    }
+
+    if (memoryCategoriesCache) return memoryCategoriesCache;
+    if (typeof window !== "undefined") {
+      try {
+        const item = localStorage.getItem(STORAGE_KEYS.CATEGORIES);
+        if (item) return JSON.parse(item);
+      } catch {}
+    }
+    return CATEGORIES;
+  })().finally(() => {
+    inFlightCategoriesPromise = null;
+  });
+
+  return inFlightCategoriesPromise;
 }
 
 export async function saveCategoriesToSupabase(categories: Category[]): Promise<boolean> {
   memoryCategoriesCache = categories;
+  memoryCategoriesFetchedAt = Date.now();
   if (typeof window !== "undefined") {
     try {
       localStorage.setItem(STORAGE_KEYS.CATEGORIES, JSON.stringify(categories));
@@ -765,52 +842,68 @@ export function saveStoredAttributes(attributes: GlobalAttribute[]): void {
 // CONFIGURACIONES GENERALES Y CUOTAS (Supabase Storage `system/settings.json`)
 // =========================================================================
 let memorySettingsCache: StoreSettings | null = null;
+let memorySettingsFetchedAt = 0;
+let inFlightSettingsPromise: Promise<StoreSettings> | null = null;
 let isFetchingSettings = false;
 
-export async function fetchStoreSettings(): Promise<StoreSettings> {
-  try {
-    const remote = await readSystemJson<StoreSettings>("settings.json");
-    if (remote && Array.isArray(remote.installments)) {
-      const normalized: StoreSettings = {
-        ...DEFAULT_STORE_SETTINGS,
-        ...remote,
-        transferDiscountEnabled:
-          remote.transferDiscountEnabled !== undefined
-            ? Boolean(remote.transferDiscountEnabled)
-            : DEFAULT_STORE_SETTINGS.transferDiscountEnabled,
-        transferDiscountPercent:
-          remote.transferDiscountPercent !== undefined
-            ? Number(remote.transferDiscountPercent)
-            : DEFAULT_STORE_SETTINGS.transferDiscountPercent,
-        whatsappPractica:
-          remote.whatsappPractica || DEFAULT_STORE_SETTINGS.whatsappPractica,
-        whatsappPremium:
-          remote.whatsappPremium || DEFAULT_STORE_SETTINGS.whatsappPremium,
-      };
-      memorySettingsCache = normalized;
-      if (typeof window !== "undefined") {
-        try {
-          localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(normalized));
-        } catch {}
-        window.dispatchEvent(new Event("settings_updated"));
-      }
-      return normalized;
-    }
-  } catch (err) {
-    console.error("Failed to fetch store settings from Supabase:", err);
+export async function fetchStoreSettings(force = false): Promise<StoreSettings> {
+  if (!force && memorySettingsCache && Date.now() - memorySettingsFetchedAt < 60_000) {
+    return memorySettingsCache;
+  }
+  if (!force && inFlightSettingsPromise) {
+    return inFlightSettingsPromise;
   }
 
-  if (memorySettingsCache) return memorySettingsCache;
-  if (typeof window !== "undefined") {
+  inFlightSettingsPromise = (async () => {
     try {
-      const item = localStorage.getItem(STORAGE_KEYS.SETTINGS);
-      if (item) {
-        const parsed = JSON.parse(item) as StoreSettings;
-        return { ...DEFAULT_STORE_SETTINGS, ...parsed };
+      const remote = await readSystemJson<StoreSettings>("settings.json");
+      if (remote && Array.isArray(remote.installments)) {
+        const normalized: StoreSettings = {
+          ...DEFAULT_STORE_SETTINGS,
+          ...remote,
+          transferDiscountEnabled:
+            remote.transferDiscountEnabled !== undefined
+              ? Boolean(remote.transferDiscountEnabled)
+              : DEFAULT_STORE_SETTINGS.transferDiscountEnabled,
+          transferDiscountPercent:
+            remote.transferDiscountPercent !== undefined
+              ? Number(remote.transferDiscountPercent)
+              : DEFAULT_STORE_SETTINGS.transferDiscountPercent,
+          whatsappPractica:
+            remote.whatsappPractica || DEFAULT_STORE_SETTINGS.whatsappPractica,
+          whatsappPremium:
+            remote.whatsappPremium || DEFAULT_STORE_SETTINGS.whatsappPremium,
+        };
+        memorySettingsCache = normalized;
+        memorySettingsFetchedAt = Date.now();
+        if (typeof window !== "undefined") {
+          try {
+            localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(normalized));
+          } catch {}
+          window.dispatchEvent(new Event("settings_updated"));
+        }
+        return normalized;
       }
-    } catch {}
-  }
-  return DEFAULT_STORE_SETTINGS;
+    } catch (err) {
+      console.error("Failed to fetch store settings from Supabase:", err);
+    }
+
+    if (memorySettingsCache) return memorySettingsCache;
+    if (typeof window !== "undefined") {
+      try {
+        const item = localStorage.getItem(STORAGE_KEYS.SETTINGS);
+        if (item) {
+          const parsed = JSON.parse(item) as StoreSettings;
+          return { ...DEFAULT_STORE_SETTINGS, ...parsed };
+        }
+      } catch {}
+    }
+    return DEFAULT_STORE_SETTINGS;
+  })().finally(() => {
+    inFlightSettingsPromise = null;
+  });
+
+  return inFlightSettingsPromise;
 }
 
 export function getStoredSettings(): StoreSettings {
@@ -847,6 +940,7 @@ export async function saveStoreSettingsToSupabase(
   };
 
   memorySettingsCache = payload;
+  memorySettingsFetchedAt = Date.now();
   if (typeof window !== "undefined") {
     try {
       localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(payload));
@@ -862,7 +956,7 @@ export async function saveStoreSettingsToSupabase(
   // Si se elige aplicar globalmente a TODOS los productos, limpiar configuraciones individuales del módulo guardado
   if (applyScope === "all") {
     try {
-      const allProducts = await fetchProducts();
+      const allProducts = await fetchProducts({ full: true });
       const customProducts =
         scopeTarget === "transfer"
           ? allProducts.filter((p) => p.customTransferDiscountEnabled)
