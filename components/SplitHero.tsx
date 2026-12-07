@@ -33,7 +33,11 @@ export default function SplitHero() {
       {/* =========================================================================
           LEFT HALF: LÍNEA PRÁCTICA (Compra fácil) - 50vw x 100vh desktop / 100vw x 50dvh mobile
       ========================================================================= */}
-      <div className="w-full md:w-[50vw] h-[50dvh] md:h-full relative flex flex-col justify-between p-[4vw] sm:p-[3.5vw] lg:p-[3vw] pt-[12.5vh] sm:pt-[13vh] md:pt-[18vh] lg:pt-[20vh] pb-[2vh] sm:pb-[4vh] group overflow-hidden border-b md:border-b-0 md:border-r border-white/10">
+      <Link
+        href="/compra-facil"
+        aria-label="Entrar a Línea Estándar y Práctica"
+        className="w-full md:w-[50vw] h-[50dvh] md:h-full relative flex flex-col justify-between p-[4vw] sm:p-[3.5vw] lg:p-[3vw] pt-[12.5vh] sm:pt-[13vh] md:pt-[18vh] lg:pt-[20vh] pb-[2vh] sm:pb-[4vh] group overflow-hidden border-b md:border-b-0 md:border-r border-white/10 cursor-pointer"
+      >
         {/* Full-bleed background image covering the ENTIRE half */}
         <div className="absolute inset-0 w-full h-full z-0 overflow-hidden pointer-events-none">
           <img
@@ -108,13 +112,10 @@ export default function SplitHero() {
 
           {/* Button in Acasa Design Style */}
           <div>
-            <Link
-              href="/compra-facil"
-              className="w-full inline-flex items-center justify-center space-x-[1.5vw] sm:space-x-[0.8vw] bg-white text-black hover:bg-[#c25e1a] hover:text-white hover:border-[#c25e1a] border border-white text-[3vw] sm:text-[1.4vw] lg:text-[0.85vw] uppercase font-bold tracking-widest py-[1.2vh] sm:py-[1.5vh] px-[4vw] sm:px-[2vw] rounded-[1vw] sm:rounded-[0.4vw] lg:rounded-[0.25vw] transition-all duration-300 shadow-xl group/btn text-center"
-            >
+            <div className="w-full inline-flex items-center justify-center space-x-[1.5vw] sm:space-x-[0.8vw] bg-white text-black group-hover:bg-[#c25e1a] group-hover:text-white group-hover:border-[#c25e1a] border border-white text-[3vw] sm:text-[1.4vw] lg:text-[0.85vw] uppercase font-bold tracking-widest py-[1.2vh] sm:py-[1.5vh] px-[4vw] sm:px-[2vw] rounded-[1vw] sm:rounded-[0.4vw] lg:rounded-[0.25vw] transition-all duration-300 shadow-xl text-center">
               <span>ENTRAR A LÍNEA ESTÁNDAR Y PRÁCTICA</span>
-              <ArrowRight className="w-[3.5vw] sm:w-[1.6vw] lg:w-[1vw] h-[3.5vw] sm:h-[1.6vw] lg:h-[1vw] group-hover/btn:translate-x-[0.3vw] transition-transform flex-shrink-0" />
-            </Link>
+              <ArrowRight className="w-[3.5vw] sm:w-[1.6vw] lg:w-[1vw] h-[3.5vw] sm:h-[1.6vw] lg:h-[1vw] group-hover:translate-x-[0.3vw] transition-transform flex-shrink-0" />
+            </div>
           </div>
 
           {/* Location note (desktop) */}
@@ -123,12 +124,16 @@ export default function SplitHero() {
             <span>Ciudad · Av. Mitre 1398</span>
           </div>
         </div>
-      </div>
+      </Link>
 
       {/* =========================================================================
           RIGHT HALF: LÍNEA PREMIUM (Interiorismo y diseño) - 50vw x 100vh desktop / 100vw x 50dvh mobile
       ========================================================================= */}
-      <div className="w-full md:w-[50vw] h-[50dvh] md:h-full relative flex flex-col justify-between p-[4vw] sm:p-[3.5vw] lg:p-[3vw] pt-[4.5vh] sm:pt-[5.5vh] md:pt-[18vh] lg:pt-[20vh] pb-[2vh] sm:pb-[4vh] group overflow-hidden">
+      <Link
+        href="/interiorismo"
+        aria-label="Entrar a Línea Personalizada y Diseño"
+        className="w-full md:w-[50vw] h-[50dvh] md:h-full relative flex flex-col justify-between p-[4vw] sm:p-[3.5vw] lg:p-[3vw] pt-[4.5vh] sm:pt-[5.5vh] md:pt-[18vh] lg:pt-[20vh] pb-[2vh] sm:pb-[4vh] group overflow-hidden cursor-pointer"
+      >
         {/* Full-bleed background image covering the ENTIRE half */}
         <div className="absolute inset-0 w-full h-full z-0 overflow-hidden pointer-events-none">
           <img
@@ -203,13 +208,10 @@ export default function SplitHero() {
 
           {/* Button in Acasa Design Style */}
           <div>
-            <Link
-              href="/interiorismo"
-              className="w-full inline-flex items-center justify-center space-x-[1.5vw] sm:space-x-[0.8vw] bg-white text-black hover:bg-black hover:text-white border border-white text-[3vw] sm:text-[1.4vw] lg:text-[0.85vw] uppercase font-bold tracking-widest py-[1.2vh] sm:py-[1.5vh] px-[4vw] sm:px-[2vw] rounded-[1vw] sm:rounded-[0.4vw] lg:rounded-[0.25vw] transition-all duration-300 shadow-xl group/btn text-center"
-            >
+            <div className="w-full inline-flex items-center justify-center space-x-[1.5vw] sm:space-x-[0.8vw] bg-white text-black group-hover:bg-black group-hover:text-white border border-white text-[3vw] sm:text-[1.4vw] lg:text-[0.85vw] uppercase font-bold tracking-widest py-[1.2vh] sm:py-[1.5vh] px-[4vw] sm:px-[2vw] rounded-[1vw] sm:rounded-[0.4vw] lg:rounded-[0.25vw] transition-all duration-300 shadow-xl text-center">
               <span>ENTRAR A LÍNEA PERSONALIZADA Y DISEÑO</span>
-              <ArrowRight className="w-[3.5vw] sm:w-[1.6vw] lg:w-[1vw] h-[3.5vw] sm:h-[1.6vw] lg:h-[1vw] group-hover/btn:translate-x-[0.3vw] transition-transform flex-shrink-0" />
-            </Link>
+              <ArrowRight className="w-[3.5vw] sm:w-[1.6vw] lg:w-[1vw] h-[3.5vw] sm:h-[1.6vw] lg:h-[1vw] group-hover:translate-x-[0.3vw] transition-transform flex-shrink-0" />
+            </div>
           </div>
 
           {/* Location note (desktop) */}
@@ -218,7 +220,7 @@ export default function SplitHero() {
             <span>Luján · Circuito Alma Gardenia</span>
           </div>
         </div>
-      </div>
+      </Link>
     </section>
   );
 }
