@@ -52,11 +52,13 @@ export default function AdminLoginScreen() {
       <div className="w-full max-w-md bg-white rounded-3xl border border-gray-200/90 shadow-xl overflow-hidden">
         <div className="bg-[#FC7D00] px-7 py-6 text-white">
           <div className="flex items-center justify-between">
-            <img
-              src="https://acasatienda.com.ar/wp-content/uploads/2026/04/Recurso-1.png"
-              alt="Acasa"
-              className="h-9 w-auto object-contain"
-            />
+            <div className="bg-white px-3 py-1.5 rounded-xl shadow-sm inline-flex items-center justify-center">
+              <img
+                src="/logo-tight.png"
+                alt="Acasa"
+                className="h-7 w-auto object-contain"
+              />
+            </div>
             <span className="text-[10px] uppercase px-2.5 py-1 rounded-full bg-[#b85000] text-white font-bold tracking-wider">
               Admin Suite
             </span>
