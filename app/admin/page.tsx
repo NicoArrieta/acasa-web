@@ -17,6 +17,7 @@ import MediaLibraryView from "@/components/MediaLibraryView";
 import CategoriesManagerView from "@/components/CategoriesManagerView";
 import SuppliersManagerView from "@/components/SuppliersManagerView";
 import SupplierSelectorField from "@/components/SupplierSelectorField";
+import { MultiSelectFilterDropdown } from "@/components/MultiSelectFilterDropdown";
 import AttributesManagerView from "@/components/AttributesManagerView";
 import OrdersManagerView from "@/components/OrdersManagerView";
 import SettingsManagerView from "@/components/SettingsManagerView";
@@ -154,8 +155,8 @@ export default function AdminDashboardPage() {
 
   // Search & filter
   const [productSearch, setProductSearch] = useState("");
-  const [selectedCatFilter, setSelectedCatFilter] = useState("all");
-  const [selectedSupplierFilter, setSelectedSupplierFilter] = useState("all");
+  const [selectedCatFilters, setSelectedCatFilters] = useState<string[]>([]);
+  const [selectedSupplierFilters, setSelectedSupplierFilters] = useState<string[]>([]);
   const [productsPage, setProductsPage] = useState(1);
 
   // Product Form state (Inline Section, NOT Modal)
@@ -641,27 +642,38 @@ export default function AdminDashboardPage() {
   const activeOrdersCount = orders.filter((o) => o.status === "processing" || o.status === "pending").length;
 
   const filteredProducts = filterAdminProducts(products, {
-    category: selectedCatFilter,
+    categories: selectedCatFilters,
     subcategory: selectedSubcatFilter,
-    supplierId: selectedSupplierFilter,
+    supplierIds: selectedSupplierFilters,
     search: productSearch,
   });
 
-  const availableFilterSubcategories =
-    selectedCatFilter !== "all"
-      ? categoriesList.find((c) => c.slug === selectedCatFilter)?.subcategories || []
-      : [];
+  const availableFilterSubcategories = (() => {
+    if (selectedCatFilters.length === 0) return [];
+    const seen = new Set<string>();
+    const result: { name: string; slug: string }[] = [];
+    for (const slug of selectedCatFilters) {
+      const cat = categoriesList.find((c) => c.slug === slug);
+      for (const sub of cat?.subcategories || []) {
+        if (!seen.has(sub.slug)) {
+          seen.add(sub.slug);
+          result.push(sub);
+        }
+      }
+    }
+    return result;
+  })();
 
   const hasActiveFilters =
-    selectedCatFilter !== "all" ||
+    selectedCatFilters.length > 0 ||
     selectedSubcatFilter !== "all" ||
-    selectedSupplierFilter !== "all" ||
+    selectedSupplierFilters.length > 0 ||
     productSearch.trim() !== "";
 
   const handleClearFilters = () => {
-    setSelectedCatFilter("all");
+    setSelectedCatFilters([]);
     setSelectedSubcatFilter("all");
-    setSelectedSupplierFilter("all");
+    setSelectedSupplierFilters([]);
     setProductSearch("");
     setProductsPage(1);
   };
@@ -3262,22 +3274,22 @@ export default function AdminDashboardPage() {
                       </div>
 
                       {/* Category Filter */}
-                      <select
-                        value={selectedCatFilter}
-                        onChange={(e) => {
-                          setSelectedCatFilter(e.target.value);
+                      <MultiSelectFilterDropdown
+                        label="Categorías"
+                        allLabel="Todas las categorías"
+                        searchPlaceholder="Buscar categoría..."
+                        ariaLabel="Filtrar por categorías"
+                        options={categoriesList.map((c) => ({
+                          value: c.slug,
+                          label: c.name,
+                        }))}
+                        selectedValues={selectedCatFilters}
+                        onChange={(vals) => {
+                          setSelectedCatFilters(vals);
                           setSelectedSubcatFilter("all");
                           setProductsPage(1);
                         }}
-                        className="w-full sm:w-auto text-xs border border-gray-300 rounded-xl px-3 py-2.5 outline-none bg-white font-medium"
-                      >
-                        <option value="all">Todas las categorías</option>
-                        {categoriesList.map((c) => (
-                          <option key={c.slug} value={c.slug}>
-                            {c.name}
-                          </option>
-                        ))}
-                      </select>
+                      />
 
                       {/* Subcategory Filter */}
                       {availableFilterSubcategories.length > 0 && (
@@ -3299,22 +3311,21 @@ export default function AdminDashboardPage() {
                       )}
 
                       {/* Supplier Filter */}
-                      <select
-                        aria-label="Filtrar por proveedor"
-                        value={selectedSupplierFilter}
-                        onChange={(e) => {
-                          setSelectedSupplierFilter(e.target.value);
+                      <MultiSelectFilterDropdown
+                        label="Proveedores"
+                        allLabel="Todos los proveedores"
+                        searchPlaceholder="Buscar proveedor..."
+                        ariaLabel="Filtrar por proveedor"
+                        options={suppliersList.map((sup) => ({
+                          value: sup.id,
+                          label: sup.name,
+                        }))}
+                        selectedValues={selectedSupplierFilters}
+                        onChange={(vals) => {
+                          setSelectedSupplierFilters(vals);
                           setProductsPage(1);
                         }}
-                        className="w-full sm:w-auto text-xs border border-gray-300 rounded-xl px-3 py-2.5 outline-none bg-white font-medium"
-                      >
-                        <option value="all">Todos los proveedores</option>
-                        {suppliersList.map((sup) => (
-                          <option key={sup.id} value={sup.id}>
-                            {sup.name}
-                          </option>
-                        ))}
-                      </select>
+                      />
 
                       {/* Clear Filters Button */}
                       {hasActiveFilters && (

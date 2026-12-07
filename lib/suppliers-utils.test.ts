@@ -103,6 +103,23 @@ test("filterAdminProducts filtra por proveedor y al limpiar vuelve a incluir pro
     combined.map((p) => p.id),
     ["p1"]
   );
+
+  const multiSuppliers = filterAdminProducts(sampleProducts, {
+    supplierIds: ["sup-1", "sup-2"],
+  });
+  assert.deepEqual(
+    multiSuppliers.map((p) => p.id),
+    ["p1", "p2"]
+  );
+
+  const multiCatsAndSuppliers = filterAdminProducts(sampleProducts, {
+    categories: ["comedor", "living"],
+    supplierIds: ["sup-2"],
+  });
+  assert.deepEqual(
+    multiCatsAndSuppliers.map((p) => p.id),
+    ["p2"]
+  );
 });
 
 test("mapSupabaseRowToProduct y mapProductToSupabaseRow mapean supplier_id <-> supplierId", () => {

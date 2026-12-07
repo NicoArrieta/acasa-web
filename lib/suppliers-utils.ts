@@ -69,27 +69,50 @@ export function filterAdminProducts(
   products: Product[],
   filters: {
     category?: string;
+    categories?: string[];
     subcategory?: string;
+    subcategories?: string[];
     supplierId?: string;
+    supplierIds?: string[];
     search?: string;
   }
 ): Product[] {
-  const cat = filters.category || "all";
-  const subcat = filters.subcategory || "all";
-  const sup = filters.supplierId || "all";
+  const cats =
+    filters.categories && filters.categories.length > 0
+      ? filters.categories
+      : filters.category && filters.category !== "all"
+      ? [filters.category]
+      : [];
+  const subcats =
+    filters.subcategories && filters.subcategories.length > 0
+      ? filters.subcategories
+      : filters.subcategory && filters.subcategory !== "all"
+      ? [filters.subcategory]
+      : [];
+  const sups =
+    filters.supplierIds && filters.supplierIds.length > 0
+      ? filters.supplierIds
+      : filters.supplierId && filters.supplierId !== "all"
+      ? [filters.supplierId]
+      : [];
   const q = (filters.search || "").trim().toLowerCase();
 
   return products.filter((p) => {
-    if (cat !== "all") {
-      const matchCat = p.category === cat || (p.categories && p.categories.includes(cat));
+    if (cats.length > 0) {
+      const matchCat = cats.some(
+        (cat) => p.category === cat || Boolean(p.categories && p.categories.includes(cat))
+      );
       if (!matchCat) return false;
     }
-    if (subcat !== "all") {
-      const matchSub = p.subcategory === subcat || (p.subcategories && p.subcategories.includes(subcat));
+    if (subcats.length > 0) {
+      const matchSub = subcats.some(
+        (subcat) =>
+          p.subcategory === subcat || Boolean(p.subcategories && p.subcategories.includes(subcat))
+      );
       if (!matchSub) return false;
     }
-    if (sup !== "all") {
-      if (p.supplierId !== sup) return false;
+    if (sups.length > 0) {
+      if (!p.supplierId || !sups.includes(p.supplierId)) return false;
     }
     if (q) {
       return p.title.toLowerCase().includes(q) || Boolean(p.sku?.toLowerCase().includes(q));
