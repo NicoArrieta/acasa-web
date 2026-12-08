@@ -2,14 +2,14 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { supabase } from "@/lib/supabase";
-import { Lock, Mail, Eye, EyeOff, ArrowRight, ArrowLeft, AlertCircle } from "lucide-react";
+import { SUPABASE_ANON_KEY, SUPABASE_URL, supabase } from "@/lib/supabase";
+import { Lock, User, Eye, EyeOff, ArrowRight, ArrowLeft, AlertCircle } from "lucide-react";
 
 /**
- * Branded login screen for the Acasa Admin Suite backed by Supabase Auth.
+ * Branded login screen for the Acasa Admin Suite supporting username or email login.
  */
 export default function AdminLoginScreen() {
-  const [email, setEmail] = useState("");
+  const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -18,27 +18,41 @@ export default function AdminLoginScreen() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
-    const trimmedEmail = email.trim();
-    if (!trimmedEmail || !password) {
-      setErrorMsg("Ingresá tu email y contraseña.");
+    const trimmed = identifier.trim();
+    if (!trimmed || !password) {
+      setErrorMsg("Ingresá tu nombre de usuario y contraseña.");
       return;
     }
 
     setLoading(true);
     try {
-      const { error } = await supabase.auth.signInWithPassword({
-        email: trimmedEmail,
-        password,
+      const res = await fetch(`${SUPABASE_URL}/functions/v1/admin-users`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          apikey: SUPABASE_ANON_KEY,
+          Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+        },
+        body: JSON.stringify({
+          action: "login",
+          identifier: trimmed,
+          password,
+        }),
       });
-      if (error) {
-        const msg = error.message.toLowerCase();
-        if (msg.includes("invalid login credentials")) {
-          setErrorMsg("Email o contraseña incorrectos.");
-        } else if (msg.includes("email not confirmed")) {
-          setErrorMsg("El usuario todavía no confirmó su email.");
-        } else {
-          setErrorMsg(error.message);
-        }
+
+      const payload = await res.json().catch(() => ({}));
+      if (!res.ok || !payload?.session?.access_token || !payload?.session?.refresh_token) {
+        setErrorMsg(payload?.error || "Usuario o contraseña incorrectos.");
+        return;
+      }
+
+      const { error: sessionErr } = await supabase.auth.setSession({
+        access_token: payload.session.access_token,
+        refresh_token: payload.session.refresh_token,
+      });
+
+      if (sessionErr) {
+        setErrorMsg(sessionErr.message || "No se pudo iniciar sesión.");
       }
     } catch (err: any) {
       setErrorMsg(err?.message || "No se pudo iniciar sesión. Intentá nuevamente.");
@@ -67,7 +81,7 @@ export default function AdminLoginScreen() {
             Iniciar Sesión
           </h1>
           <p className="text-xs text-white/85 mt-1">
-            Accedé al panel de gestión y visualizá fichas de productos deshabilitados.
+            Ingresá con tu nombre de usuario y contraseña para gestionar el catálogo y ver fichas deshabilitadas.
           </p>
         </div>
 
@@ -81,24 +95,24 @@ export default function AdminLoginScreen() {
 
           <div>
             <label
-              htmlFor="admin-login-email"
+              htmlFor="admin-login-username"
               className="block text-[11px] font-bold uppercase tracking-wider text-gray-600 mb-1.5"
             >
-              Correo electrónico
+              Nombre de usuario
             </label>
             <div className="relative">
-              <Mail
+              <User
                 size={15}
                 className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none"
               />
               <input
-                id="admin-login-email"
-                type="email"
-                autoComplete="email"
+                id="admin-login-username"
+                type="text"
+                autoComplete="username"
                 required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="admin@acasatienda.com.ar"
+                value={identifier}
+                onChange={(e) => setIdentifier(e.target.value)}
+                placeholder="ej: nicogarcia"
                 className="w-full pl-10 pr-4 py-2.5 text-sm border border-gray-300 rounded-xl outline-none focus:border-[#FC7D00] focus:ring-2 focus:ring-[#FC7D00]/15 transition-all"
               />
             </div>
@@ -154,7 +168,7 @@ export default function AdminLoginScreen() {
               <ArrowLeft size={13} />
               <span>Volver a la tienda</span>
             </Link>
-            <span>Acceso con Supabase Auth</span>
+            <span>También admite email</span>
           </div>
         </form>
       </div>

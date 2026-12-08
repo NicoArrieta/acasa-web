@@ -17,6 +17,7 @@ import {
 } from "@/lib/store";
 import { productMatchesAnyCategory } from "@/lib/suppliers-utils";
 import { MultiSelectFilterDropdown } from "@/components/MultiSelectFilterDropdown";
+import UsersSettingsTab from "@/components/UsersSettingsTab";
 import {
   Settings,
   CreditCard,
@@ -35,6 +36,7 @@ import {
   ExternalLink,
   FolderTree,
   X,
+  Users,
 } from "lucide-react";
 
 type ApplyScope = "non_custom" | "all" | "by_category";
@@ -193,7 +195,7 @@ function ScopeSelectorPanel({
 }
 
 export default function SettingsManagerView() {
-  const [settingsTab, setSettingsTab] = useState<"installments" | "transfer" | "whatsapp">("installments");
+  const [settingsTab, setSettingsTab] = useState<"installments" | "transfer" | "whatsapp" | "users">("installments");
   const [settings, setSettings] = useState<StoreSettings>(() => getStoredSettings());
   const [products, setProducts] = useState<Product[]>([]);
   const [categoriesList, setCategoriesList] = useState<Category[]>(() => getStoredCategories());
@@ -455,7 +457,7 @@ export default function SettingsManagerView() {
                 Configuraciones Generales
               </h2>
               <p className="text-xs text-gray-500 mt-0.5">
-                Administrá las opciones globales de financiación, cuotas y descuentos de contado/transferencia.
+                Administrá las opciones globales de financiación, cuotas, descuentos, WhatsApp y usuarios del panel.
               </p>
             </div>
           </div>
@@ -520,6 +522,22 @@ export default function SettingsManagerView() {
           >
             <MessageCircle size={15} />
             <span>WhatsApp por Línea</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setSettingsTab("users");
+              setSaveMessage(null);
+            }}
+            className={`inline-flex items-center space-x-2 px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-wider transition-all cursor-pointer border ${
+              settingsTab === "users"
+                ? "bg-[#FC7D00] text-white border-[#FC7D00] shadow-xs"
+                : "bg-gray-50 text-gray-600 border-gray-200 hover:bg-gray-100"
+            }`}
+          >
+            <Users size={15} />
+            <span>Usuarios</span>
           </button>
         </div>
       </div>
@@ -1133,6 +1151,9 @@ export default function SettingsManagerView() {
           </div>
         </div>
       )}
+
+      {/* TAB 4: USUARIOS Y ACCESO */}
+      {settingsTab === "users" && <UsersSettingsTab />}
     </div>
   );
 }

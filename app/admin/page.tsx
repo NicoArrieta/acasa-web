@@ -171,7 +171,9 @@ export default function AdminDashboardPage() {
 
   return (
     <AdminDashboardContent
+      userId={authSession.user?.id}
       userEmail={authSession.user?.email}
+      initialUsername={authSession.user?.user_metadata?.username}
       onSignOut={() => {
         void supabase.auth.signOut();
       }}
@@ -180,12 +182,40 @@ export default function AdminDashboardPage() {
 }
 
 function AdminDashboardContent({
+  userId,
   userEmail,
+  initialUsername,
   onSignOut,
 }: {
+  userId?: string;
   userEmail?: string;
+  initialUsername?: string;
   onSignOut: () => void;
 }) {
+  const [adminUsername, setAdminUsername] = useState<string>(initialUsername || "");
+
+  useEffect(() => {
+    if (initialUsername) {
+      setAdminUsername(initialUsername);
+    } else if (userId) {
+      supabase
+        .from("admin_profiles")
+        .select("username")
+        .eq("user_id", userId)
+        .maybeSingle()
+        .then(({ data }) => {
+          if (data?.username) setAdminUsername(data.username);
+        });
+    }
+    const handleProfileUpdate = (e: Event) => {
+      const detail = (e as CustomEvent)?.detail;
+      if (detail?.username) {
+        setAdminUsername(detail.username);
+      }
+    };
+    window.addEventListener("admin_profile_updated", handleProfileUpdate);
+    return () => window.removeEventListener("admin_profile_updated", handleProfileUpdate);
+  }, [userId, initialUsername]);
   const [activeTab, setActiveTab] = useState<"dashboard" | "products" | "categories" | "suppliers" | "attributes" | "media" | "orders" | "donweb" | "settings">("dashboard");
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [attributesList, setAttributesList] = useState<GlobalAttribute[]>([]);
@@ -1524,7 +1554,7 @@ function AdminDashboardContent({
               {activeTab === "media" && "Biblioteca Multimedia"}
               {activeTab === "orders" && "Gestión de Pedidos & Checkout"}
               {activeTab === "donweb" && "Almacenamiento Multimedia DonWeb"}
-              {activeTab === "settings" && "Configuraciones & Planes de Cuotas"}
+              {activeTab === "settings" && "Configuraciones, Cuotas & Usuarios"}
             </h2>
           </div>
 
@@ -1532,10 +1562,12 @@ function AdminDashboardContent({
             {/* Admin Avatar */}
             <div className="flex items-center space-x-2.5">
               <div className="w-8 h-8 rounded-full bg-white text-[#FC7D00] text-xs font-black font-heading flex items-center justify-center shadow-md uppercase">
-                {(userEmail?.[0] || "A").toUpperCase()}
+                {((adminUsername || userEmail)?.[0] || "A").toUpperCase()}
               </div>
               <div className="hidden sm:block text-left">
-                <p className="text-xs font-bold text-white leading-none">Administrador</p>
+                <p className="text-xs font-bold text-white leading-none">
+                  {adminUsername ? `@${adminUsername}` : "Administrador"}
+                </p>
                 <p className="text-[10px] text-white/80 font-mono mt-0.5 truncate max-w-[180px]">
                   {userEmail || "Acasa Management"}
                 </p>
