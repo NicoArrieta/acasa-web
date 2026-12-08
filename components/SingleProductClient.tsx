@@ -35,6 +35,43 @@ import {
   Lock,
 } from "lucide-react";
 
+function buildInitialVariations(prod: Product | null): Record<string, string> {
+  const initialVars: Record<string, string> = {};
+  if (!prod) return initialVars;
+  if (
+    prod.productVariations &&
+    prod.productVariations.length > 0 &&
+    prod.attributes &&
+    prod.attributes.length > 0
+  ) {
+    const firstValid =
+      prod.productVariations.find((v) => v.enabled) || prod.productVariations[0];
+    if (firstValid?.attributes) {
+      prod.attributes.forEach((a) => {
+        const val = firstValid.attributes[a.name];
+        if (val) {
+          initialVars[a.name] = val;
+        } else if (a.terms.length > 0) {
+          initialVars[a.name] = a.terms[0];
+        }
+      });
+      return initialVars;
+    }
+  }
+  if (prod.attributes && prod.attributes.length > 0) {
+    prod.attributes.forEach((a) => {
+      if (a.terms.length > 0) initialVars[a.name] = a.terms[0];
+    });
+  } else {
+    prod.variations?.forEach((v) => {
+      if (v.options.length > 0) {
+        initialVars[v.name] = v.options[0].name;
+      }
+    });
+  }
+  return initialVars;
+}
+
 export default function SingleProductClient({ slug: propSlug }: { slug?: string }) {
   const params = useParams();
   const slug = propSlug || (params?.slug as string);
@@ -44,21 +81,9 @@ export default function SingleProductClient({ slug: propSlug }: { slug?: string 
   const [product, setProduct] = useState<Product | null>(initialProd);
   const [allProducts, setAllProducts] = useState<Product[]>([]);
   const [selectedImage, setSelectedImage] = useState<string>(initialProd?.images[0] || "");
-  const [selectedVariations, setSelectedVariations] = useState<Record<string, string>>(() => {
-    const initialVars: Record<string, string> = {};
-    if (initialProd?.attributes && initialProd.attributes.length > 0) {
-      initialProd.attributes.forEach((a) => {
-        if (a.terms.length > 0) initialVars[a.name] = a.terms[0];
-      });
-    } else {
-      initialProd?.variations?.forEach((v) => {
-        if (v.options.length > 0) {
-          initialVars[v.name] = v.options[0].name;
-        }
-      });
-    }
-    return initialVars;
-  });
+  const [selectedVariations, setSelectedVariations] = useState<Record<string, string>>(() =>
+    buildInitialVariations(initialProd)
+  );
   const [quantity, setQuantity] = useState(1);
   const [isAddedToast, setIsAddedToast] = useState(false);
   const [isLoadingProduct, setIsLoadingProduct] = useState(!initialProd);
@@ -128,18 +153,7 @@ export default function SingleProductClient({ slug: propSlug }: { slug?: string 
         } catch (_) {}
       }
 
-      const initialVars: Record<string, string> = {};
-      if (found.attributes && found.attributes.length > 0) {
-        found.attributes.forEach((a) => {
-          if (a.terms.length > 0) initialVars[a.name] = a.terms[0];
-        });
-      } else {
-        found.variations?.forEach((v) => {
-          if (v.options.length > 0) {
-            initialVars[v.name] = v.options[0].name;
-          }
-        });
-      }
+      const initialVars = buildInitialVariations(found);
       setSelectedVariations((prev) => (Object.keys(prev).length ? prev : initialVars));
     };
 
@@ -576,16 +590,47 @@ export default function SingleProductClient({ slug: propSlug }: { slug?: string 
                     {attr.terms.map((term) => {
                       const currentVal = selectedVariations[attr.name] || attr.terms[0];
                       const isSelected = currentVal === term;
+                      const isCompatible =
+                        product.attributes!.length <= 1 ||
+                        !product.productVariations ||
+                        product.productVariations.length === 0 ||
+                        product.productVariations.some(
+                          (v) =>
+                            v.enabled &&
+                            Object.entries({ ...selectedVariations, [attr.name]: term }).every(
+                              ([k, val]) => v.attributes[k] === val
+                            )
+                        );
                       return (
                         <button
                           key={term}
                           type="button"
                           onClick={() => {
-                            const nextVars = { ...selectedVariations, [attr.name]: term };
+                            let nextVars: Record<string, string> = {
+                              ...selectedVariations,
+                              [attr.name]: term,
+                            };
+                            if (product.productVariations && product.productVariations.length > 0) {
+                              const exactMatch = product.productVariations.find(
+                                (v) =>
+                                  v.enabled &&
+                                  Object.entries(nextVars).every(([k, val]) => v.attributes[k] === val)
+                              );
+                              if (!exactMatch) {
+                                const fallbackMatch = product.productVariations.find(
+                                  (v) => v.enabled && v.attributes[attr.name] === term
+                                );
+                                if (fallbackMatch) {
+                                  nextVars = { ...fallbackMatch.attributes };
+                                }
+                              }
+                            }
                             setSelectedVariations(nextVars);
                             // Auto switch main photo if matching variation has image
-                            const match = product.productVariations?.find((v) =>
-                              Object.entries(nextVars).every(([k, val]) => v.attributes[k] === val)
+                            const match = product.productVariations?.find(
+                              (v) =>
+                                v.enabled &&
+                                Object.entries(nextVars).every(([k, val]) => v.attributes[k] === val)
                             );
                             if (match?.image) {
                               setSelectedImage(match.image);
@@ -594,7 +639,9 @@ export default function SingleProductClient({ slug: propSlug }: { slug?: string 
                           className={`text-[3.2vw] sm:text-[1.3vw] lg:text-[0.78vw] px-[3.5vw] sm:px-[1.5vw] lg:px-[1vw] py-[1vh] sm:py-[0.8vh] rounded-[0.8vw] sm:rounded-[0.3vw] border uppercase tracking-wider transition-all cursor-pointer ${
                             isSelected
                               ? "bg-black text-white border-black font-bold shadow-sm"
-                              : "bg-white text-gray-700 border-gray-300 hover:border-gray-500"
+                              : isCompatible
+                              ? "bg-white text-gray-700 border-gray-300 hover:border-gray-500"
+                              : "bg-gray-50 text-gray-400 border-gray-200 border-dashed hover:border-gray-400"
                           }`}
                         >
                           {term}
