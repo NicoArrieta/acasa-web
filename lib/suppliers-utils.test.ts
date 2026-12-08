@@ -149,6 +149,26 @@ test("productMatchesAnyCategory detecta categoría principal o múltiple", () =>
   assert.equal(productMatchesAnyCategory(multiCatProd, []), false);
 });
 
+test("filterAdminProducts busca ignorando tildes y en orden multi-palabra", () => {
+  const accentList: Product[] = [
+    { ...sampleProducts[0], title: "Sofá 1005", slug: "sofa-1005", sku: "1005" },
+    { ...sampleProducts[1], title: "Mesa Cónica Varillada", slug: "mesa-conica-varillada", sku: "ip100" },
+    { ...sampleProducts[2], title: "Jarron Terracota", slug: "jarron-terracota", sku: "220169" },
+  ];
+  assert.deepEqual(
+    filterAdminProducts(accentList, { search: "sofa 1005" }).map((p) => p.slug),
+    ["sofa-1005"]
+  );
+  assert.deepEqual(
+    filterAdminProducts(accentList, { search: "mesa varillada" }).map((p) => p.slug),
+    ["mesa-conica-varillada"]
+  );
+  assert.deepEqual(
+    filterAdminProducts(accentList, { search: "jarrón" }).map((p) => p.slug),
+    ["jarron-terracota"]
+  );
+});
+
 test("mapSupabaseRowToProduct y mapProductToSupabaseRow mapean supplier_id <-> supplierId", () => {
   const mappedWithSupplier = mapSupabaseRowToProduct({
     id: "p1",

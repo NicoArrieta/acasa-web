@@ -445,14 +445,27 @@ export async function fetchCatalogPage(params: CatalogPageParams): Promise<Catal
         }
       }
 
-      // Search filter
+      // Search filter (supports accented and unaccented queries via slug fallback)
       const rawSearch = (params.search || "").trim();
       if (rawSearch) {
         const safe = rawSearch.replace(/[(),%]/g, " ").trim();
+        const normalizedWords = safe
+          .normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, "")
+          .toLowerCase()
+          .split(/[^a-z0-9]+/)
+          .filter(Boolean);
+        const slugPattern = normalizedWords.join("%");
         if (safe) {
-          query = query.or(
-            `title.ilike.%${safe}%,sku.ilike.%${safe}%,short_description.ilike.%${safe}%`
-          );
+          const orClauses = [
+            `title.ilike.%${safe}%`,
+            `sku.ilike.%${safe}%`,
+            `short_description.ilike.%${safe}%`,
+          ];
+          if (slugPattern) {
+            orClauses.push(`slug.ilike.%${slugPattern}%`);
+          }
+          query = query.or(orClauses.join(","));
         }
       }
 

@@ -1,6 +1,17 @@
 import type { Product, Supplier } from "./types";
 
 /**
+ * Normaliza texto para búsqueda insensible a mayúsculas y tildes.
+ */
+export function normalizeSearchText(value: string): string {
+  return (value || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
+}
+
+/**
  * Normaliza un nombre de proveedor para comparaciones de unicidad (trim + minúsculas).
  */
 export function normalizeSupplierName(name: string): string {
@@ -97,7 +108,9 @@ export function filterAdminProducts(
       ? [filters.supplierId]
       : [];
   const status = filters.status || "all";
-  const q = (filters.search || "").trim().toLowerCase();
+  const qWords = normalizeSearchText(filters.search || "")
+    .split(/\s+/)
+    .filter(Boolean);
 
   return products.filter((p) => {
     if (status === "enabled" && p.enabled === false) return false;
@@ -119,8 +132,9 @@ export function filterAdminProducts(
     if (sups.length > 0) {
       if (!p.supplierId || !sups.includes(p.supplierId)) return false;
     }
-    if (q) {
-      return p.title.toLowerCase().includes(q) || Boolean(p.sku?.toLowerCase().includes(q));
+    if (qWords.length > 0) {
+      const haystack = normalizeSearchText(`${p.title} ${p.sku || ""} ${p.slug || ""}`);
+      return qWords.every((word) => haystack.includes(word));
     }
     return true;
   });
