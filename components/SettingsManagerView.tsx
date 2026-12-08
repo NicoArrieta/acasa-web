@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
-import { InstallmentPlan, Product, StoreSettings } from "@/lib/types";
+import React, { useState, useEffect, useMemo } from "react";
+import { Category, InstallmentPlan, Product, StoreSettings } from "@/lib/types";
 import {
   getStoredSettings,
   fetchStoreSettings,
@@ -12,7 +12,11 @@ import {
   formatCurrency,
   getStoredProducts,
   fetchProducts,
+  getStoredCategories,
+  fetchCategories,
 } from "@/lib/store";
+import { productMatchesAnyCategory } from "@/lib/suppliers-utils";
+import { MultiSelectFilterDropdown } from "@/components/MultiSelectFilterDropdown";
 import {
   Settings,
   CreditCard,
@@ -29,14 +33,174 @@ import {
   Percent,
   MessageCircle,
   ExternalLink,
+  FolderTree,
+  X,
 } from "lucide-react";
+
+type ApplyScope = "non_custom" | "all" | "by_category";
+
+interface ScopeSelectorPanelProps {
+  scope: ApplyScope;
+  onScopeChange: (scope: ApplyScope) => void;
+  selectedCategories: string[];
+  onCategoriesChange: (slugs: string[]) => void;
+  categoriesList: Category[];
+  matchingCategoryProductsCount: number;
+  customCount: number;
+  nonCustomTitle: string;
+  nonCustomDesc: React.ReactNode;
+  allDesc: string;
+  byCategoryDesc: string;
+}
+
+function ScopeSelectorPanel({
+  scope,
+  onScopeChange,
+  selectedCategories,
+  onCategoriesChange,
+  categoriesList,
+  matchingCategoryProductsCount,
+  nonCustomTitle,
+  nonCustomDesc,
+  allDesc,
+  byCategoryDesc,
+}: ScopeSelectorPanelProps) {
+  const categoryOptions = categoriesList.map((c) => ({ value: c.slug, label: c.name }));
+  const categoryNameBySlug = new Map(categoriesList.map((c) => [c.slug, c.name]));
+
+  return (
+    <div className="space-y-3">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+        <button
+          type="button"
+          onClick={() => onScopeChange("non_custom")}
+          className={`p-4 rounded-2xl border-2 text-left transition-all cursor-pointer ${
+            scope === "non_custom"
+              ? "border-black bg-gray-50 shadow-xs"
+              : "border-gray-200 hover:border-gray-300 bg-white"
+          }`}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-bold text-xs text-gray-900 uppercase tracking-wider">
+              {nonCustomTitle}
+            </span>
+            {scope === "non_custom" && (
+              <span className="w-5 h-5 rounded-full bg-black text-white flex items-center justify-center shrink-0">
+                <Check size={12} />
+              </span>
+            )}
+          </div>
+          <p className="text-[11px] text-gray-500 mt-1">{nonCustomDesc}</p>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onScopeChange("all")}
+          className={`p-4 rounded-2xl border-2 text-left transition-all cursor-pointer ${
+            scope === "all"
+              ? "border-[#FC7D00] bg-orange-50/50 shadow-xs"
+              : "border-gray-200 hover:border-gray-300 bg-white"
+          }`}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-bold text-xs text-[#c25e1a] uppercase tracking-wider">
+              Aplicar para TODOS los productos
+            </span>
+            {scope === "all" && (
+              <span className="w-5 h-5 rounded-full bg-[#FC7D00] text-white flex items-center justify-center shrink-0">
+                <Check size={12} />
+              </span>
+            )}
+          </div>
+          <p className="text-[11px] text-gray-500 mt-1">{allDesc}</p>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onScopeChange("by_category")}
+          className={`p-4 rounded-2xl border-2 text-left transition-all cursor-pointer ${
+            scope === "by_category"
+              ? "border-[#FC7D00] bg-orange-50/50 shadow-xs"
+              : "border-gray-200 hover:border-gray-300 bg-white"
+          }`}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-bold text-xs text-[#c25e1a] uppercase tracking-wider flex items-center gap-1.5">
+              <FolderTree size={13} />
+              <span>Aplicar por Categoría</span>
+            </span>
+            {scope === "by_category" && (
+              <span className="w-5 h-5 rounded-full bg-[#FC7D00] text-white flex items-center justify-center shrink-0">
+                <Check size={12} />
+              </span>
+            )}
+          </div>
+          <p className="text-[11px] text-gray-500 mt-1">{byCategoryDesc}</p>
+        </button>
+      </div>
+
+      {scope === "by_category" && (
+        <div className="p-4 rounded-2xl border border-orange-200 bg-orange-50/40 space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-bold text-gray-900 uppercase tracking-wider">
+                Elegí una o más categorías
+              </p>
+              <p className="text-[11px] text-gray-600 mt-0.5">
+                {selectedCategories.length === 0
+                  ? "Marcá las categorías que querés actualizar. El resto de la tienda mantiene su configuración global."
+                  : `Se aplicará a ${matchingCategoryProductsCount} producto(s) de ${selectedCategories.length} categoría(s).`}
+              </p>
+            </div>
+            <MultiSelectFilterDropdown
+              label="Categorías"
+              allLabel="Seleccionar categorías..."
+              searchPlaceholder="Buscar categoría..."
+              ariaLabel="Seleccionar categorías para aplicar"
+              options={categoryOptions}
+              selectedValues={selectedCategories}
+              onChange={onCategoriesChange}
+              align="right"
+            />
+          </div>
+
+          {selectedCategories.length > 0 && (
+            <div className="flex flex-wrap gap-1.5">
+              {selectedCategories.map((slug) => (
+                <span
+                  key={slug}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white border border-orange-200 text-xs font-semibold text-gray-800"
+                >
+                  <span>{categoryNameBySlug.get(slug) || slug}</span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onCategoriesChange(selectedCategories.filter((item) => item !== slug))
+                    }
+                    className="text-gray-400 hover:text-[#FC7D00] cursor-pointer"
+                    aria-label={`Quitar ${categoryNameBySlug.get(slug) || slug}`}
+                  >
+                    <X size={12} />
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
 
 export default function SettingsManagerView() {
   const [settingsTab, setSettingsTab] = useState<"installments" | "transfer" | "whatsapp">("installments");
   const [settings, setSettings] = useState<StoreSettings>(() => getStoredSettings());
   const [products, setProducts] = useState<Product[]>([]);
-  const [applyScope, setApplyScope] = useState<"non_custom" | "all">("non_custom");
-  const [transferApplyScope, setTransferApplyScope] = useState<"non_custom" | "all">("non_custom");
+  const [categoriesList, setCategoriesList] = useState<Category[]>(() => getStoredCategories());
+  const [applyScope, setApplyScope] = useState<ApplyScope>("non_custom");
+  const [selectedInstallmentCategories, setSelectedInstallmentCategories] = useState<string[]>([]);
+  const [transferApplyScope, setTransferApplyScope] = useState<ApplyScope>("non_custom");
+  const [selectedTransferCategories, setSelectedTransferCategories] = useState<string[]>([]);
   const [isSaving, setIsSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
   const [previewPrice, setPreviewPrice] = useState<number>(300000);
@@ -50,19 +214,39 @@ export default function SettingsManagerView() {
     setProducts(getStoredProducts());
     fetchProducts().then((liveProds) => setProducts(liveProds));
 
+    setCategoriesList(getStoredCategories());
+    fetchCategories().then((cats) => setCategoriesList(cats));
+
     const handleSettingsUpdate = () => setSettings(getStoredSettings());
     const handleProdsUpdate = () => setProducts(getStoredProducts());
+    const handleCatsUpdate = () => setCategoriesList(getStoredCategories());
 
     window.addEventListener("settings_updated", handleSettingsUpdate);
     window.addEventListener("products_updated", handleProdsUpdate);
+    window.addEventListener("categories_updated", handleCatsUpdate);
     return () => {
       window.removeEventListener("settings_updated", handleSettingsUpdate);
       window.removeEventListener("products_updated", handleProdsUpdate);
+      window.removeEventListener("categories_updated", handleCatsUpdate);
     };
   }, []);
 
   const customInstallmentsCount = products.filter((p) => p.customInstallmentsEnabled).length;
   const customTransferCount = products.filter((p) => p.customTransferDiscountEnabled).length;
+
+  const installmentCategoryProductsCount = useMemo(() => {
+    if (selectedInstallmentCategories.length === 0) return 0;
+    return products.filter((p) =>
+      productMatchesAnyCategory(p, selectedInstallmentCategories)
+    ).length;
+  }, [products, selectedInstallmentCategories]);
+
+  const transferCategoryProductsCount = useMemo(() => {
+    if (selectedTransferCategories.length === 0) return 0;
+    return products.filter((p) =>
+      productMatchesAnyCategory(p, selectedTransferCategories)
+    ).length;
+  }, [products, selectedTransferCategories]);
 
   const handleAddPlan = () => {
     const newPlan: InstallmentPlan = {
@@ -111,6 +295,21 @@ export default function SettingsManagerView() {
   };
 
   const handleSaveGlobalInstallments = async () => {
+    if (applyScope === "by_category") {
+      if (selectedInstallmentCategories.length === 0) {
+        alert("Seleccioná al menos una categoría para aplicar las cuotas.");
+        return;
+      }
+      if (
+        installmentCategoryProductsCount > 0 &&
+        !confirm(
+          `¿Confirmás aplicar estas cuotas a los ${installmentCategoryProductsCount} producto(s) de ${selectedInstallmentCategories.length} categoría(s)? El resto de la tienda conservará la configuración global.`
+        )
+      ) {
+        return;
+      }
+    }
+
     if (
       applyScope === "all" &&
       customInstallmentsCount > 0 &&
@@ -124,9 +323,18 @@ export default function SettingsManagerView() {
     setIsSaving(true);
     setSaveMessage(null);
     try {
-      const res = await saveStoreSettingsToSupabase(settings, applyScope, "installments");
+      const res = await saveStoreSettingsToSupabase(
+        settings,
+        applyScope,
+        "installments",
+        selectedInstallmentCategories
+      );
       if (res.success) {
-        if (applyScope === "all" && res.clearedCustomCount > 0) {
+        if (applyScope === "by_category") {
+          setSaveMessage(
+            `¡Cuotas aplicadas a ${res.updatedCategoryCount} producto(s) de las categorías elegidas! El resto de la tienda mantiene la configuración global.`
+          );
+        } else if (applyScope === "all" && res.clearedCustomCount > 0) {
           setSaveMessage(
             `¡Cuotas globales guardadas! Aplicadas a toda la tienda (incluyendo ${res.clearedCustomCount} producto(s) personalizados).`
           );
@@ -145,6 +353,21 @@ export default function SettingsManagerView() {
   };
 
   const handleSaveGlobalTransfer = async () => {
+    if (transferApplyScope === "by_category") {
+      if (selectedTransferCategories.length === 0) {
+        alert("Seleccioná al menos una categoría para aplicar el descuento.");
+        return;
+      }
+      if (
+        transferCategoryProductsCount > 0 &&
+        !confirm(
+          `¿Confirmás aplicar este descuento a los ${transferCategoryProductsCount} producto(s) de ${selectedTransferCategories.length} categoría(s)? El resto de la tienda conservará la configuración global.`
+        )
+      ) {
+        return;
+      }
+    }
+
     if (
       transferApplyScope === "all" &&
       customTransferCount > 0 &&
@@ -158,9 +381,18 @@ export default function SettingsManagerView() {
     setIsSaving(true);
     setSaveMessage(null);
     try {
-      const res = await saveStoreSettingsToSupabase(settings, transferApplyScope, "transfer");
+      const res = await saveStoreSettingsToSupabase(
+        settings,
+        transferApplyScope,
+        "transfer",
+        selectedTransferCategories
+      );
       if (res.success) {
-        if (transferApplyScope === "all" && res.clearedCustomCount > 0) {
+        if (transferApplyScope === "by_category") {
+          setSaveMessage(
+            `¡Descuento de transferencia aplicado a ${res.updatedCategoryCount} producto(s) de las categorías elegidas! El resto de la tienda mantiene la configuración global.`
+          );
+        } else if (transferApplyScope === "all" && res.clearedCustomCount > 0) {
           setSaveMessage(
             `¡Descuento de contado/transferencia guardado! Aplicado a toda la tienda (incluyendo ${res.clearedCustomCount} producto(s) personalizados).`
           );
@@ -294,8 +526,8 @@ export default function SettingsManagerView() {
 
       {/* TAB 1: CUOTAS Y FINANCIACIÓN */}
       {settingsTab === "installments" && (
-        <div className="bg-white rounded-2xl border border-gray-200/80 shadow-xs overflow-hidden">
-          <div className="p-5 sm:p-6 border-b border-gray-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-gray-50/50">
+        <div className="bg-white rounded-2xl border border-gray-200/80 shadow-xs">
+          <div className="p-5 sm:p-6 border-b border-gray-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-gray-50/50 rounded-t-2xl">
             <div className="flex items-center space-x-2.5">
               <CreditCard size={18} className="text-[#c25e1a]" />
               <div>
@@ -510,56 +742,24 @@ export default function SettingsManagerView() {
                 </h4>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                <button
-                  type="button"
-                  onClick={() => setApplyScope("non_custom")}
-                  className={`p-4 rounded-2xl border-2 text-left transition-all cursor-pointer ${
-                    applyScope === "non_custom"
-                      ? "border-black bg-gray-50 shadow-xs"
-                      : "border-gray-200 hover:border-gray-300 bg-white"
-                  }`}
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-xs text-gray-900 uppercase tracking-wider">
-                      Solo productos sin cuotas personalizadas
-                    </span>
-                    {applyScope === "non_custom" && (
-                      <span className="w-5 h-5 rounded-full bg-black text-white flex items-center justify-center">
-                        <Check size={12} />
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-[11px] text-gray-500 mt-1">
+              <ScopeSelectorPanel
+                scope={applyScope}
+                onScopeChange={setApplyScope}
+                selectedCategories={selectedInstallmentCategories}
+                onCategoriesChange={setSelectedInstallmentCategories}
+                categoriesList={categoriesList}
+                matchingCategoryProductsCount={installmentCategoryProductsCount}
+                customCount={customInstallmentsCount}
+                nonCustomTitle="Solo productos sin cuotas personalizadas"
+                nonCustomDesc={
+                  <>
                     Actualiza las cuotas globales respetando los{" "}
                     <strong>{customInstallmentsCount} producto(s)</strong> que tienen cuotas configuradas individualmente.
-                  </p>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setApplyScope("all")}
-                  className={`p-4 rounded-2xl border-2 text-left transition-all cursor-pointer ${
-                    applyScope === "all"
-                      ? "border-[#FC7D00] bg-orange-50/50 shadow-xs"
-                      : "border-gray-200 hover:border-gray-300 bg-white"
-                  }`}
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-xs text-[#c25e1a] uppercase tracking-wider">
-                      Aplicar para TODOS los productos
-                    </span>
-                    {applyScope === "all" && (
-                      <span className="w-5 h-5 rounded-full bg-[#FC7D00] text-white flex items-center justify-center">
-                        <Check size={12} />
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-[11px] text-gray-500 mt-1">
-                    Aplica estas cuotas a toda la tienda y reemplaza las cuotas personalizadas de todos los productos.
-                  </p>
-                </button>
-              </div>
+                  </>
+                }
+                allDesc="Aplica estas cuotas a toda la tienda y reemplaza las cuotas personalizadas de todos los productos."
+                byCategoryDesc="Aplica estas cuotas solo a los productos de las categorías que elijas, sin cambiar el resto de la tienda."
+              />
 
               {featuredPlan && (
                 <div className="p-3.5 rounded-xl bg-gray-50 border border-gray-200 flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -586,7 +786,10 @@ export default function SettingsManagerView() {
               <div className="flex justify-end">
                 <button
                   type="button"
-                  disabled={isSaving}
+                  disabled={
+                    isSaving ||
+                    (applyScope === "by_category" && selectedInstallmentCategories.length === 0)
+                  }
                   onClick={handleSaveGlobalInstallments}
                   className="inline-flex items-center justify-center space-x-2 px-6 py-3 rounded-xl bg-[#FC7D00] hover:bg-[#e06e00] text-white text-xs font-bold uppercase tracking-wider shadow-md transition-all cursor-pointer disabled:opacity-60"
                 >
@@ -598,7 +801,11 @@ export default function SettingsManagerView() {
                   ) : (
                     <>
                       <Save size={15} />
-                      <span>Guardar como Global</span>
+                      <span>
+                        {applyScope === "by_category"
+                          ? `Aplicar a Categorías (${installmentCategoryProductsCount} prod.)`
+                          : "Guardar como Global"}
+                      </span>
                     </>
                   )}
                 </button>
@@ -610,8 +817,8 @@ export default function SettingsManagerView() {
 
       {/* TAB 2: DESCUENTO CONTADO / TRANSFERENCIA */}
       {settingsTab === "transfer" && (
-        <div className="bg-white rounded-2xl border border-gray-200/80 shadow-xs overflow-hidden">
-          <div className="p-5 sm:p-6 border-b border-gray-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-gray-50/50">
+        <div className="bg-white rounded-2xl border border-gray-200/80 shadow-xs">
+          <div className="p-5 sm:p-6 border-b border-gray-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-gray-50/50 rounded-t-2xl">
             <div className="flex items-center space-x-2.5">
               <Percent size={18} className="text-[#c25e1a]" />
               <div>
@@ -734,56 +941,24 @@ export default function SettingsManagerView() {
                 </h4>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                <button
-                  type="button"
-                  onClick={() => setTransferApplyScope("non_custom")}
-                  className={`p-4 rounded-2xl border-2 text-left transition-all cursor-pointer ${
-                    transferApplyScope === "non_custom"
-                      ? "border-black bg-gray-50 shadow-xs"
-                      : "border-gray-200 hover:border-gray-300 bg-white"
-                  }`}
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-xs text-gray-900 uppercase tracking-wider">
-                      Solo productos sin porcentaje personalizado
-                    </span>
-                    {transferApplyScope === "non_custom" && (
-                      <span className="w-5 h-5 rounded-full bg-black text-white flex items-center justify-center">
-                        <Check size={12} />
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-[11px] text-gray-500 mt-1">
+              <ScopeSelectorPanel
+                scope={transferApplyScope}
+                onScopeChange={setTransferApplyScope}
+                selectedCategories={selectedTransferCategories}
+                onCategoriesChange={setSelectedTransferCategories}
+                categoriesList={categoriesList}
+                matchingCategoryProductsCount={transferCategoryProductsCount}
+                customCount={customTransferCount}
+                nonCustomTitle="Solo productos sin porcentaje personalizado"
+                nonCustomDesc={
+                  <>
                     Actualiza el porcentaje global respetando los{" "}
                     <strong>{customTransferCount} producto(s)</strong> con descuento individual configurado.
-                  </p>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setTransferApplyScope("all")}
-                  className={`p-4 rounded-2xl border-2 text-left transition-all cursor-pointer ${
-                    transferApplyScope === "all"
-                      ? "border-[#FC7D00] bg-orange-50/50 shadow-xs"
-                      : "border-gray-200 hover:border-gray-300 bg-white"
-                  }`}
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-xs text-[#c25e1a] uppercase tracking-wider">
-                      Aplicar para TODOS los productos
-                    </span>
-                    {transferApplyScope === "all" && (
-                      <span className="w-5 h-5 rounded-full bg-[#FC7D00] text-white flex items-center justify-center">
-                        <Check size={12} />
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-[11px] text-gray-500 mt-1">
-                    Aplica este porcentaje a toda la tienda y reemplaza el porcentaje personalizado de todos los productos.
-                  </p>
-                </button>
-              </div>
+                  </>
+                }
+                allDesc="Aplica este porcentaje a toda la tienda y reemplaza el porcentaje personalizado de todos los productos."
+                byCategoryDesc="Aplica este descuento solo a los productos de las categorías que elijas, sin cambiar el resto de la tienda."
+              />
 
               {saveMessage && (
                 <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold flex items-center space-x-2">
@@ -795,7 +970,10 @@ export default function SettingsManagerView() {
               <div className="flex justify-end">
                 <button
                   type="button"
-                  disabled={isSaving}
+                  disabled={
+                    isSaving ||
+                    (transferApplyScope === "by_category" && selectedTransferCategories.length === 0)
+                  }
                   onClick={handleSaveGlobalTransfer}
                   className="inline-flex items-center justify-center space-x-2 px-6 py-3 rounded-xl bg-[#FC7D00] hover:bg-[#e06e00] text-white text-xs font-bold uppercase tracking-wider shadow-md transition-all cursor-pointer disabled:opacity-60"
                 >
@@ -807,7 +985,11 @@ export default function SettingsManagerView() {
                   ) : (
                     <>
                       <Save size={15} />
-                      <span>Guardar como Global</span>
+                      <span>
+                        {transferApplyScope === "by_category"
+                          ? `Aplicar a Categorías (${transferCategoryProductsCount} prod.)`
+                          : "Guardar como Global"}
+                      </span>
                     </>
                   )}
                 </button>

@@ -16,6 +16,7 @@ interface MultiSelectFilterDropdownProps {
   selectedValues: string[];
   onChange: (values: string[]) => void;
   ariaLabel?: string;
+  align?: "left" | "right";
 }
 
 /**
@@ -29,6 +30,7 @@ export function MultiSelectFilterDropdown({
   selectedValues,
   onChange,
   ariaLabel,
+  align = "left",
 }: MultiSelectFilterDropdownProps) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
@@ -126,7 +128,11 @@ export function MultiSelectFilterDropdown({
       </button>
 
       {open && (
-        <div className="absolute left-0 mt-1.5 w-full sm:w-72 bg-white border border-gray-200 rounded-xl shadow-xl z-40 overflow-hidden">
+        <div
+          className={`absolute ${
+            align === "right" ? "right-0" : "left-0"
+          } mt-1.5 w-full sm:w-72 bg-white border border-gray-200 rounded-xl shadow-xl z-40 overflow-hidden`}
+        >
           <div className="p-2 border-b border-gray-100">
             <div className="relative">
               <Search className="w-3.5 h-3.5 text-gray-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />

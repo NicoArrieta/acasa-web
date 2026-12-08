@@ -11,7 +11,7 @@ import {
 } from "./types";
 import { INITIAL_PRODUCTS, INITIAL_ORDERS, CATEGORIES, INITIAL_ATTRIBUTES } from "./data";
 import { supabase } from "./supabase";
-import { validateSupplierName } from "./suppliers-utils";
+import { validateSupplierName, productMatchesAnyCategory } from "./suppliers-utils";
 
 const STORAGE_KEYS = {
   PRODUCTS: "acasa_products_v3",
@@ -1342,16 +1342,110 @@ export function getStoredSettings(): StoreSettings {
   }
 }
 
+async function batchUpdateProductsCustomDimensions(
+  productsToUpdate: Product[]
+): Promise<number> {
+  if (productsToUpdate.length === 0) return 0;
+
+  const nowIso = new Date().toISOString();
+  const updatedById = new Map<string, Product>();
+  const CHUNK_SIZE = 20;
+
+  for (let i = 0; i < productsToUpdate.length; i += CHUNK_SIZE) {
+    const chunk = productsToUpdate.slice(i, i + CHUNK_SIZE);
+    const results = await Promise.all(
+      chunk.map(async (prod) => {
+        const cleanDimensions = JSON.parse(
+          JSON.stringify(mapProductToSupabaseRow(prod).dimensions)
+        );
+        const { error } = await supabase
+          .from("products")
+          .update({ dimensions: cleanDimensions, updated_at: nowIso })
+          .eq("id", prod.id);
+        return { prod, error };
+      })
+    );
+
+    for (const { prod, error } of results) {
+      if (!error) {
+        updatedById.set(prod.id, { ...prod, updatedAt: nowIso.split("T")[0] });
+      } else {
+        console.error("Batch update product dimensions error:", prod.id, error);
+      }
+    }
+  }
+
+  if (updatedById.size > 0) {
+    const patchList = (list: Product[] | null) =>
+      list ? list.map((p) => updatedById.get(p.id) || p) : list;
+    memoryProductsCache = patchList(memoryProductsCache);
+    memoryFullProductsCache = patchList(memoryFullProductsCache);
+    updatedById.forEach((updated) => {
+      if (updated.slug) {
+        productBySlugCache.set(updated.slug, updated);
+      }
+    });
+    clearCatalogPageStorageCache();
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new Event("products_updated"));
+    }
+  }
+
+  return updatedById.size;
+}
+
 export async function saveStoreSettingsToSupabase(
   settings: StoreSettings,
-  applyScope: "non_custom" | "all" = "non_custom",
-  scopeTarget: "installments" | "transfer" = "installments"
-): Promise<{ success: boolean; clearedCustomCount: number }> {
+  applyScope: "non_custom" | "all" | "by_category" = "non_custom",
+  scopeTarget: "installments" | "transfer" = "installments",
+  categorySlugs: string[] = []
+): Promise<{ success: boolean; clearedCustomCount: number; updatedCategoryCount: number }> {
   const payload: StoreSettings = {
     ...DEFAULT_STORE_SETTINGS,
     ...settings,
     updatedAt: new Date().toISOString(),
   };
+
+  if (applyScope === "by_category") {
+    if (!categorySlugs || categorySlugs.length === 0) {
+      return { success: false, clearedCustomCount: 0, updatedCategoryCount: 0 };
+    }
+    try {
+      const allProducts = await fetchProducts({ full: true });
+      const matchingProducts = allProducts.filter((p) =>
+        productMatchesAnyCategory(p, categorySlugs)
+      );
+
+      const transferPct =
+        payload.transferDiscountEnabled !== false
+          ? Math.max(0, Math.min(100, Number(payload.transferDiscountPercent ?? 20)))
+          : 0;
+
+      const patchedProducts: Product[] = matchingProducts.map((prod) =>
+        scopeTarget === "transfer"
+          ? {
+              ...prod,
+              customTransferDiscountEnabled: true,
+              customTransferDiscountPercent: transferPct,
+            }
+          : {
+              ...prod,
+              customInstallmentsEnabled: true,
+              customInstallments: payload.installments,
+            }
+      );
+
+      const updatedCategoryCount = await batchUpdateProductsCustomDimensions(patchedProducts);
+      return {
+        success: patchedProducts.length === 0 || updatedCategoryCount > 0,
+        clearedCustomCount: 0,
+        updatedCategoryCount,
+      };
+    } catch (err) {
+      console.error("Error applying settings by category:", err);
+      return { success: false, clearedCustomCount: 0, updatedCategoryCount: 0 };
+    }
+  }
 
   memorySettingsCache = payload;
   memorySettingsFetchedAt = Date.now();
@@ -1376,30 +1470,27 @@ export async function saveStoreSettingsToSupabase(
           ? allProducts.filter((p) => p.customTransferDiscountEnabled)
           : allProducts.filter((p) => p.customInstallmentsEnabled);
 
-      for (const prod of customProducts) {
-        const cleaned: Product =
-          scopeTarget === "transfer"
-            ? {
-                ...prod,
-                customTransferDiscountEnabled: false,
-                customTransferDiscountPercent: undefined,
-              }
-            : {
-                ...prod,
-                customInstallmentsEnabled: false,
-                customInstallments: undefined,
-              };
-        const res = await saveProductToSupabase(cleaned);
-        if (res.success) {
-          clearedCustomCount++;
-        }
-      }
+      const cleanedList: Product[] = customProducts.map((prod) =>
+        scopeTarget === "transfer"
+          ? {
+              ...prod,
+              customTransferDiscountEnabled: false,
+              customTransferDiscountPercent: undefined,
+            }
+          : {
+              ...prod,
+              customInstallmentsEnabled: false,
+              customInstallments: undefined,
+            }
+      );
+
+      clearedCustomCount = await batchUpdateProductsCustomDimensions(cleanedList);
     } catch (err) {
       console.error("Error resetting custom product settings:", err);
     }
   }
 
-  return { success: ok, clearedCustomCount };
+  return { success: ok, clearedCustomCount, updatedCategoryCount: 0 };
 }
 
 /**

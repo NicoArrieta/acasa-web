@@ -125,3 +125,19 @@ export function filterAdminProducts(
     return true;
   });
 }
+
+/**
+ * Devuelve true si un producto pertenece a alguna de las categorías indicadas.
+ */
+export function productMatchesAnyCategory(product: Product, categorySlugs: string[]): boolean {
+  if (!categorySlugs || categorySlugs.length === 0) return false;
+  const targetSet = new Set(categorySlugs.map((s) => s.trim().toLowerCase()).filter(Boolean));
+  if (targetSet.size === 0) return false;
+  if (product.category && targetSet.has(product.category.trim().toLowerCase())) {
+    return true;
+  }
+  if (Array.isArray(product.categories)) {
+    return product.categories.some((cat) => cat && targetSet.has(cat.trim().toLowerCase()));
+  }
+  return false;
+}

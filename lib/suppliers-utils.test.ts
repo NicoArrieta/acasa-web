@@ -5,6 +5,7 @@ import {
   slugifySupplierName,
   validateSupplierName,
   filterAdminProducts,
+  productMatchesAnyCategory,
 } from "./suppliers-utils";
 import { mapProductToSupabaseRow, mapSupabaseRowToProduct } from "./store";
 import type { Product, Supplier } from "./types";
@@ -134,6 +135,18 @@ test("filterAdminProducts filtra por proveedor y al limpiar vuelve a incluir pro
     filterAdminProducts(productsWithDisabled, { status: "disabled" }).map((p) => p.id),
     ["p2"]
   );
+});
+
+test("productMatchesAnyCategory detecta categoría principal o múltiple", () => {
+  assert.equal(productMatchesAnyCategory(sampleProducts[0], ["comedor"]), true);
+  assert.equal(productMatchesAnyCategory(sampleProducts[0], ["living"]), false);
+  const multiCatProd: Product = {
+    ...sampleProducts[0],
+    category: "living",
+    categories: ["living", "dormitorio"],
+  };
+  assert.equal(productMatchesAnyCategory(multiCatProd, ["dormitorio"]), true);
+  assert.equal(productMatchesAnyCategory(multiCatProd, []), false);
 });
 
 test("mapSupabaseRowToProduct y mapProductToSupabaseRow mapean supplier_id <-> supplierId", () => {
