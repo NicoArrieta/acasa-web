@@ -63,10 +63,6 @@ export default function ProductCard({ product, contextLinea }: ProductCardProps)
   const hasPrice = Boolean(product.regularPrice && product.regularPrice > 0);
   const hasDiscount = Boolean(hasPrice && product.salePrice && product.salePrice < product.regularPrice);
   const currentPrice = hasDiscount ? product.salePrice! : product.regularPrice;
-  const oldPrice = hasDiscount ? product.regularPrice : null;
-  const discountPercent = hasDiscount
-    ? Math.round(((product.regularPrice - product.salePrice!) / product.regularPrice) * 100)
-    : null;
 
   const featuredInstallment = hasPrice ? getFeaturedInstallmentForProduct(product, storeSettings) : null;
   const installmentCalc = featuredInstallment
@@ -170,48 +166,36 @@ export default function ProductCard({ product, contextLinea }: ProductCardProps)
         </div>
 
         {/* Pricing Breakdown */}
-        <div className="mt-[1.2vh] sm:mt-[1.5vh] space-y-[0.3vh] sm:space-y-[0.4vh] text-center flex-1 flex flex-col justify-center">
-          {/* Main Price Row */}
+        <div className="mt-[1.2vh] sm:mt-[1.5vh] space-y-[0.5vh] sm:space-y-[0.6vh] text-center flex-1 flex flex-col justify-center">
           {!hasPrice ? (
             <p className="text-[3.4vw] sm:text-[1.6vw] lg:text-[1vw] font-bold uppercase tracking-wider text-[#c25e1a]">
               Consultar precio
             </p>
-          ) : hasDiscount ? (
-            <div className="flex items-center justify-center flex-wrap gap-x-[1.6vw] sm:gap-x-[0.5vw] gap-y-[0.3vh]">
-              <span className="text-[3.6vw] sm:text-[1.9vw] lg:text-[1.15vw] font-bold text-black tracking-tight leading-none">
-                {formatCurrency(currentPrice)}
-              </span>
-              <span className="text-[2.8vw] sm:text-[1.3vw] lg:text-[0.85vw] text-gray-400 line-through font-normal leading-none">
-                {formatCurrency(oldPrice!)}
-              </span>
-              <span className="inline-flex items-center px-[1.8vw] sm:px-[0.6vw] py-[0.25vh] rounded-[0.6vw] sm:rounded-[0.25vw] md:rounded-[3px] bg-[#c53030] text-white text-[2.2vw] sm:text-[0.95vw] lg:text-[0.65vw] font-bold tracking-tight shadow-xs leading-none">
-                {product.descuentoLeyenda?.trim() ? `${product.descuentoLeyenda.trim()} · ` : ""}
-                {discountPercent}% off
-              </span>
-            </div>
           ) : (
-            <p className="text-[3.4vw] sm:text-[1.8vw] lg:text-[1.1vw] font-bold text-black tracking-tight">
-              {formatCurrency(currentPrice)}
-            </p>
-          )}
+            <>
+              {/* Transfer Price (primary, bigger on top) or fallback price when transfer discount is off */}
+              {transferInfo.enabled ? (
+                <div>
+                  <p className="text-[4.6vw] sm:text-[2.3vw] lg:text-[1.45vw] font-extrabold text-[#c25e1a] tracking-tight leading-none">
+                    {formatCurrency(transferPrice)}
+                  </p>
+                  <p className="text-[2.7vw] sm:text-[1.2vw] lg:text-[0.78vw] font-medium text-[#c25e1a] leading-tight mt-[0.3vh]">
+                    {transferDiscountPercent}% con transferencia bancaria
+                  </p>
+                </div>
+              ) : (
+                <p className="text-[4.4vw] sm:text-[2.2vw] lg:text-[1.35vw] font-bold text-black tracking-tight leading-none">
+                  {formatCurrency(currentPrice)}
+                </p>
+              )}
 
-          {/* Installment breakdown */}
-          {hasPrice && installmentCalc && (
-            <p className="text-[2.8vw] sm:text-[1.3vw] lg:text-[0.85vw] font-light text-gray-700 tracking-tight">
-              {installmentCalc.formattedText}
-            </p>
-          )}
-
-          {/* Transfer Price in warm terracotta/copper */}
-          {hasPrice && transferInfo.enabled && (
-            <div className="pt-[0.4vh] sm:pt-[0.6vh]">
-              <p className="text-[3.6vw] sm:text-[1.8vw] lg:text-[1.15vw] font-bold text-[#c25e1a] tracking-tight">
-                {formatCurrency(transferPrice)}
-              </p>
-              <p className="text-[2.6vw] sm:text-[1.2vw] lg:text-[0.78vw] font-medium text-[#c25e1a] leading-tight mt-[0.2vh]">
-                {transferDiscountPercent}% con transferencia bancaria
-              </p>
-            </div>
+              {/* Installment breakdown below */}
+              {installmentCalc && (
+                <p className="text-[2.8vw] sm:text-[1.3vw] lg:text-[0.85vw] font-light text-gray-700 tracking-tight pt-[0.2vh]">
+                  {installmentCalc.formattedText}
+                </p>
+              )}
+            </>
           )}
         </div>
 
