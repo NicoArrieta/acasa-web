@@ -65,7 +65,7 @@ export default function AdminLoginScreen() {
     <div className="min-h-screen bg-[#f4f3f1] flex flex-col justify-center items-center p-4">
       <div className="w-full max-w-md bg-white rounded-3xl border border-gray-200/90 shadow-xl overflow-hidden">
         <div className="bg-[#FC7D00] px-7 py-6 text-white">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center">
             <div className="bg-white px-3 py-1.5 rounded-xl shadow-sm inline-flex items-center justify-center">
               <img
                 src="/logo-tight.png"
@@ -73,9 +73,6 @@ export default function AdminLoginScreen() {
                 className="h-7 w-auto object-contain"
               />
             </div>
-            <span className="text-[10px] uppercase px-2.5 py-1 rounded-full bg-[#b85000] text-white font-bold tracking-wider">
-              Admin Suite
-            </span>
           </div>
           <h1 className="font-heading text-xl font-bold uppercase tracking-wider mt-4">
             Iniciar Sesión
@@ -112,7 +109,7 @@ export default function AdminLoginScreen() {
                 required
                 value={identifier}
                 onChange={(e) => setIdentifier(e.target.value)}
-                placeholder="ej: nicogarcia"
+                placeholder="Usuario o email"
                 className="w-full pl-10 pr-4 py-2.5 text-sm border border-gray-300 rounded-xl outline-none focus:border-[#FC7D00] focus:ring-2 focus:ring-[#FC7D00]/15 transition-all"
               />
             </div>
@@ -160,7 +157,7 @@ export default function AdminLoginScreen() {
             {!loading && <ArrowRight size={15} />}
           </button>
 
-          <div className="pt-2 border-t border-gray-100 flex items-center justify-between text-[11px] text-gray-500">
+          <div className="pt-2 border-t border-gray-100 flex items-center text-[11px] text-gray-500">
             <Link
               href="/"
               className="inline-flex items-center gap-1 hover:text-[#FC7D00] font-semibold transition-colors"
@@ -168,7 +165,6 @@ export default function AdminLoginScreen() {
               <ArrowLeft size={13} />
               <span>Volver a la tienda</span>
             </Link>
-            <span>También admite email</span>
           </div>
         </form>
       </div>
