@@ -94,12 +94,33 @@ export default function SingleProductClient({ slug: propSlug }: { slug?: string 
 
   useEffect(() => {
     let active = true;
+    const verifyAdminAccess = async (userId?: string | null) => {
+      if (!userId) {
+        if (!active) return;
+        setIsLoggedInUser(false);
+        setAuthChecked(true);
+        return;
+      }
+      try {
+        const { data } = await supabase
+          .from("admin_profiles")
+          .select("user_id")
+          .eq("user_id", userId)
+          .maybeSingle();
+        if (!active) return;
+        setIsLoggedInUser(Boolean(data?.user_id));
+        setAuthChecked(true);
+      } catch {
+        if (!active) return;
+        setIsLoggedInUser(false);
+        setAuthChecked(true);
+      }
+    };
+
     supabase.auth
       .getSession()
       .then(({ data }) => {
-        if (!active) return;
-        setIsLoggedInUser(Boolean(data?.session?.user));
-        setAuthChecked(true);
+        void verifyAdminAccess(data?.session?.user?.id);
       })
       .catch(() => {
         if (!active) return;
@@ -109,8 +130,8 @@ export default function SingleProductClient({ slug: propSlug }: { slug?: string 
 
     const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
       if (!active) return;
-      setIsLoggedInUser(Boolean(session?.user));
-      setAuthChecked(true);
+      setAuthChecked(false);
+      void verifyAdminAccess(session?.user?.id);
     });
 
     return () => {
