@@ -94,12 +94,33 @@ export default function SingleProductClient({ slug: propSlug }: { slug?: string 
 
   useEffect(() => {
     let active = true;
+    const verifyAdminAccess = async (userId?: string | null) => {
+      if (!userId) {
+        if (!active) return;
+        setIsLoggedInUser(false);
+        setAuthChecked(true);
+        return;
+      }
+      try {
+        const { data } = await supabase
+          .from("admin_profiles")
+          .select("user_id")
+          .eq("user_id", userId)
+          .maybeSingle();
+        if (!active) return;
+        setIsLoggedInUser(Boolean(data?.user_id));
+        setAuthChecked(true);
+      } catch {
+        if (!active) return;
+        setIsLoggedInUser(false);
+        setAuthChecked(true);
+      }
+    };
+
     supabase.auth
       .getSession()
       .then(({ data }) => {
-        if (!active) return;
-        setIsLoggedInUser(Boolean(data?.session?.user));
-        setAuthChecked(true);
+        void verifyAdminAccess(data?.session?.user?.id);
       })
       .catch(() => {
         if (!active) return;
@@ -109,8 +130,8 @@ export default function SingleProductClient({ slug: propSlug }: { slug?: string 
 
     const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
       if (!active) return;
-      setIsLoggedInUser(Boolean(session?.user));
-      setAuthChecked(true);
+      setAuthChecked(false);
+      void verifyAdminAccess(session?.user?.id);
     });
 
     return () => {
@@ -250,7 +271,7 @@ export default function SingleProductClient({ slug: propSlug }: { slug?: string 
         </h2>
         <p className="text-gray-500 text-[3.4vw] sm:text-[0.9vw] mt-[1vh]">
           {isBlockedDisabledProduct
-            ? "Este producto se encuentra deshabilitado o no está disponible actualmente en el catálogo."
+            ? "Este producto no se encuentra publicado actualmente en el catálogo."
             : "El producto solicitado no existe o fue removido."}
         </p>
         <Link
@@ -360,10 +381,10 @@ export default function SingleProductClient({ slug: propSlug }: { slug?: string 
           <div className="flex items-start sm:items-center gap-2.5 text-xs sm:text-sm">
             <Lock size={16} className="text-[#c25e1a] shrink-0 mt-0.5 sm:mt-0" />
             <span>
-              <strong className="uppercase tracking-wide">Producto deshabilitado</strong>
+              <strong className="uppercase tracking-wide">Producto no publicado</strong>
               <span className="hidden sm:inline"> · </span>
               <span className="block sm:inline text-amber-800">
-                Oculto para el público general. Visible porque estás logeado.
+                Oculto para visitantes. Visible porque estás logueado.
               </span>
             </span>
           </div>

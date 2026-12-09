@@ -41,6 +41,7 @@ import {
   fetchProducts,
   saveProductToSupabase,
   updateProductEnabledInSupabase,
+  bulkUpdateProductsEnabledInSupabase,
   deleteProductFromSupabase,
   mapProductToSupabaseRow,
   getProductHref,
@@ -57,6 +58,15 @@ import {
   formatCurrency,
 } from "@/lib/store";
 import { filterAdminProducts } from "@/lib/suppliers-utils";
+import {
+  type BulkPublishAction,
+  areAllIdsSelected,
+  formatBulkConfirmCopy,
+  formatBulkResultMessage,
+  selectAllFilteredIds,
+  toggleIdSelection,
+  togglePageSelection,
+} from "@/lib/productPublishSelection";
 import {
   AnalyticsSummary,
   getAnalyticsSummary,
@@ -254,6 +264,13 @@ function AdminDashboardContent({
   const [selectedStatusFilter, setSelectedStatusFilter] = useState<"all" | "enabled" | "disabled">("all");
   const [togglingProductIds, setTogglingProductIds] = useState<Record<string, boolean>>({});
   const [productsPage, setProductsPage] = useState(1);
+  const [selectedProductIds, setSelectedProductIds] = useState<Set<string>>(() => new Set());
+  const [bulkConfirmAction, setBulkConfirmAction] = useState<BulkPublishAction | null>(null);
+  const [isApplyingBulkPublish, setIsApplyingBulkPublish] = useState(false);
+  const [bulkResultFeedback, setBulkResultFeedback] = useState<{
+    type: "success" | "error";
+    message: string;
+  } | null>(null);
 
   // Product Form state (Inline Section, NOT Modal)
   const [editingProduct, setEditingProduct] = useState<Partial<Product> | null>(null);
@@ -644,6 +661,62 @@ function AdminDashboardContent({
         setEditingProduct((prev) => (prev ? { ...prev, enabled: currentlyEnabled } : prev));
       }
       alert("Error al cambiar el estado del producto: " + (res.error?.message || "Error desconocido"));
+    }
+  };
+
+  useEffect(() => {
+    setSelectedProductIds(new Set());
+  }, [
+    productSearch,
+    selectedCatFilters,
+    selectedSubcatFilter,
+    selectedSupplierFilters,
+    selectedStatusFilter,
+  ]);
+
+  const handleConfirmBulkPublish = async () => {
+    if (!bulkConfirmAction || isApplyingBulkPublish) return;
+    const idsToUpdate = Array.from(selectedProductIds);
+    if (idsToUpdate.length === 0) {
+      setBulkConfirmAction(null);
+      return;
+    }
+
+    const nextEnabled = bulkConfirmAction === "publish";
+    setIsApplyingBulkPublish(true);
+    setBulkResultFeedback(null);
+
+    const res = await bulkUpdateProductsEnabledInSupabase(idsToUpdate, nextEnabled);
+    setIsApplyingBulkPublish(false);
+
+    if (res.success) {
+      const updatedSet = new Set(res.updatedIds);
+      setProducts((prev) =>
+        prev.map((item) => (updatedSet.has(item.id) ? { ...item, enabled: nextEnabled } : item))
+      );
+      if (editingProduct?.id && updatedSet.has(editingProduct.id)) {
+        setEditingProduct((prev) => (prev ? { ...prev, enabled: nextEnabled } : prev));
+      }
+      setSelectedProductIds(new Set());
+      setBulkConfirmAction(null);
+      setBulkResultFeedback({
+        type: "success",
+        message: formatBulkResultMessage(bulkConfirmAction, updatedSet.size),
+      });
+    } else {
+      if (res.updatedIds.length > 0) {
+        const partialSet = new Set(res.updatedIds);
+        setProducts((prev) =>
+          prev.map((item) => (partialSet.has(item.id) ? { ...item, enabled: nextEnabled } : item))
+        );
+      }
+      setBulkConfirmAction(null);
+      setBulkResultFeedback({
+        type: "error",
+        message:
+          "Error al actualizar el estado de la selección: " +
+          (res.error?.message || "Error desconocido"),
+      });
     }
   };
 
@@ -2358,8 +2431,8 @@ function AdminDashboardContent({
                                     }`}
                                   >
                                     {editingProduct.enabled !== false
-                                      ? "Producto Habilitado"
-                                      : "Producto Deshabilitado"}
+                                      ? "Producto Publicado"
+                                      : "Producto No publicado"}
                                   </span>
                                   <span
                                     className={`px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider ${
@@ -2374,7 +2447,7 @@ function AdminDashboardContent({
                                 <p className="text-[11px] text-gray-500 mt-0.5">
                                   {editingProduct.enabled !== false
                                     ? "Visible en el catálogo público, categorías y búsquedas."
-                                    : "Oculto del catálogo público. Los usuarios logeados igual pueden ver su ficha."}
+                                    : "No publicado para visitantes. Los usuarios logueados autorizados igual pueden ver su ficha."}
                                 </p>
                               </div>
                             </div>
@@ -3555,8 +3628,8 @@ function AdminDashboardContent({
                         className="w-full sm:w-auto text-xs border border-gray-300 rounded-xl px-3 py-2.5 outline-none bg-white font-medium cursor-pointer"
                       >
                         <option value="all">Todos los estados</option>
-                        <option value="enabled">Solo habilitados</option>
-                        <option value="disabled">Solo deshabilitados</option>
+                        <option value="enabled">Solo publicados</option>
+                        <option value="disabled">Solo no publicados</option>
                       </select>
 
                       {/* Clear Filters Button */}
@@ -3601,6 +3674,88 @@ function AdminDashboardContent({
                     </div>
                   </div>
 
+                  {/* Bulk Selection & Feedback Bar */}
+                  {bulkResultFeedback && (
+                    <div
+                      role="status"
+                      className={`mb-3 px-4 py-3 rounded-xl border text-xs font-semibold flex items-center justify-between gap-3 ${
+                        bulkResultFeedback.type === "success"
+                          ? "bg-emerald-50 border-emerald-200 text-emerald-800"
+                          : "bg-red-50 border-red-200 text-red-700"
+                      }`}
+                    >
+                      <span>{bulkResultFeedback.message}</span>
+                      <button
+                        type="button"
+                        onClick={() => setBulkResultFeedback(null)}
+                        className="p-1 rounded-lg hover:bg-black/5 cursor-pointer"
+                        aria-label="Cerrar aviso"
+                      >
+                        <X size={14} />
+                      </button>
+                    </div>
+                  )}
+
+                  {filteredProducts.length > 0 && (
+                    <div className="mb-3 px-4 py-2.5 rounded-xl border border-gray-200 bg-white shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
+                      <div className="flex flex-wrap items-center gap-2.5">
+                        <span className="font-bold text-gray-800">
+                          {selectedProductIds.size === 0
+                            ? `${filteredProducts.length} ${
+                                filteredProducts.length === 1 ? "producto encontrado" : "productos encontrados"
+                              }`
+                            : selectedProductIds.size === 1
+                            ? "1 producto seleccionado"
+                            : `${selectedProductIds.size} productos seleccionados`}
+                        </span>
+                        {!areAllIdsSelected(
+                          selectedProductIds,
+                          filteredProducts.map((p) => p.id)
+                        ) && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setSelectedProductIds(
+                                selectAllFilteredIds(filteredProducts.map((p) => p.id))
+                              )
+                            }
+                            className="text-[#FC7D00] hover:underline font-bold cursor-pointer"
+                          >
+                            Seleccionar todos los {filteredProducts.length} resultados
+                          </button>
+                        )}
+                        {selectedProductIds.size > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => setSelectedProductIds(new Set())}
+                            className="text-gray-500 hover:text-gray-800 font-medium underline cursor-pointer"
+                          >
+                            Quitar selección
+                          </button>
+                        )}
+                      </div>
+
+                      {selectedProductIds.size > 0 && (
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setBulkConfirmAction("publish")}
+                            className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition-colors cursor-pointer"
+                          >
+                            Publicar selección
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setBulkConfirmAction("unpublish")}
+                            className="px-3 py-1.5 rounded-lg bg-gray-800 hover:bg-black text-white font-bold text-xs transition-colors cursor-pointer"
+                          >
+                            Despublicar selección
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
                   {/* Table & Mobile Cards */}
                   <div className="bg-white rounded-2xl border border-gray-200/80 shadow-sm overflow-hidden">
                     {/* Desktop Table */}
@@ -3608,6 +3763,25 @@ function AdminDashboardContent({
                       <table className="w-full text-xs text-left">
                         <thead className="bg-[#faf9f8] border-b text-gray-500 uppercase font-bold text-[10px] tracking-wider">
                           <tr>
+                            <th className="p-4 w-10">
+                              <input
+                                type="checkbox"
+                                aria-label="Seleccionar página actual"
+                                checked={areAllIdsSelected(
+                                  selectedProductIds,
+                                  paginatedProducts.map((p) => p.id)
+                                )}
+                                onChange={() =>
+                                  setSelectedProductIds((prev) =>
+                                    togglePageSelection(
+                                      prev,
+                                      paginatedProducts.map((p) => p.id)
+                                    )
+                                  )
+                                }
+                                className="w-4 h-4 rounded border-gray-300 text-[#FC7D00] focus:ring-[#FC7D00] cursor-pointer"
+                              />
+                            </th>
                             <th className="p-4">Nombre</th>
                             <th className="p-4">Línea</th>
                             <th className="p-4">SKU</th>
@@ -3622,6 +3796,7 @@ function AdminDashboardContent({
                           {isLoadingProducts && filteredProducts.length === 0 ? (
                             Array.from({ length: 6 }).map((_, idx) => (
                               <tr key={`admin-skel-${idx}`} className="animate-pulse">
+                                <td className="p-4"><div className="w-4 h-4 rounded bg-gray-100" /></td>
                                 <td className="p-4">
                                   <div className="flex items-center space-x-3">
                                     <div className="w-11 h-11 rounded-xl bg-gray-100 flex-shrink-0" />
@@ -3642,7 +3817,7 @@ function AdminDashboardContent({
                             ))
                           ) : filteredProducts.length === 0 ? (
                             <tr>
-                              <td colSpan={8} className="p-12 text-center text-gray-500">
+                              <td colSpan={9} className="p-12 text-center text-gray-500">
                                 <div className="flex flex-col items-center justify-center space-y-3">
                                   <div className="w-12 h-12 rounded-2xl bg-gray-100 flex items-center justify-center text-gray-400">
                                     <FilterX size={22} />
@@ -3670,9 +3845,24 @@ function AdminDashboardContent({
                             <tr
                               key={p.id}
                               className={`hover:bg-gray-50/80 transition-colors ${
-                                p.enabled === false ? "bg-gray-50/75" : ""
+                                selectedProductIds.has(p.id)
+                                  ? "bg-orange-50/50"
+                                  : p.enabled === false
+                                  ? "bg-gray-50/75"
+                                  : ""
                               }`}
                             >
+                              <td className="p-4">
+                                <input
+                                  type="checkbox"
+                                  aria-label={`Seleccionar ${p.title}`}
+                                  checked={selectedProductIds.has(p.id)}
+                                  onChange={() =>
+                                    setSelectedProductIds((prev) => toggleIdSelection(prev, p.id))
+                                  }
+                                  className="w-4 h-4 rounded border-gray-300 text-[#FC7D00] focus:ring-[#FC7D00] cursor-pointer"
+                                />
+                              </td>
                               <td className="p-4 font-semibold text-gray-900">
                                 <div className="flex flex-col">
                                   <span
@@ -3757,8 +3947,8 @@ function AdminDashboardContent({
                                   aria-pressed={p.enabled !== false}
                                   title={
                                     p.enabled !== false
-                                      ? "Deshabilitar producto (ocultar en tienda pública)"
-                                      : "Habilitar producto (mostrar en tienda pública)"
+                                      ? "Despublicar producto (ocultar en tienda pública)"
+                                      : "Publicar producto (mostrar en tienda pública)"
                                   }
                                   className={`inline-flex items-center gap-2 px-2.5 py-1 rounded-full border text-[11px] font-bold transition-all cursor-pointer disabled:opacity-60 ${
                                     p.enabled !== false
@@ -3777,7 +3967,7 @@ function AdminDashboardContent({
                                       }`}
                                     />
                                   </span>
-                                  <span>{p.enabled !== false ? "Habilitado" : "Deshabilitado"}</span>
+                                  <span>{p.enabled !== false ? "Publicado" : "No publicado"}</span>
                                 </button>
                               </td>
                               <td className="p-4 text-right">
@@ -3863,8 +4053,22 @@ function AdminDashboardContent({
                         </div>
                       ) : (
                         paginatedProducts.map((p) => (
-                          <div key={`mob-${p.id}`} className="p-3.5 space-y-3 hover:bg-gray-50/60 transition-colors">
+                          <div
+                            key={`mob-${p.id}`}
+                            className={`p-3.5 space-y-3 hover:bg-gray-50/60 transition-colors ${
+                              selectedProductIds.has(p.id) ? "bg-orange-50/50" : ""
+                            }`}
+                          >
                             <div className="flex items-start gap-3">
+                              <input
+                                type="checkbox"
+                                aria-label={`Seleccionar ${p.title}`}
+                                checked={selectedProductIds.has(p.id)}
+                                onChange={() =>
+                                  setSelectedProductIds((prev) => toggleIdSelection(prev, p.id))
+                                }
+                                className="mt-1 w-4 h-4 rounded border-gray-300 text-[#FC7D00] focus:ring-[#FC7D00] cursor-pointer shrink-0"
+                              />
                               {/* Product Thumbnail */}
                               <div className="w-14 h-14 rounded-xl bg-gray-100 border border-gray-200/80 flex-shrink-0 overflow-hidden flex items-center justify-center">
                                 {p.images && p.images.length > 0 ? (
@@ -3939,7 +4143,7 @@ function AdminDashboardContent({
                                       p.enabled !== false ? "bg-emerald-500" : "bg-gray-400"
                                     }`}
                                   />
-                                  <span>{p.enabled !== false ? "Habilitado" : "Deshabilitado"}</span>
+                                  <span>{p.enabled !== false ? "Publicado" : "No publicado"}</span>
                                 </button>
                               </div>
 
@@ -4349,6 +4553,62 @@ function AdminDashboardContent({
           </div>
         </div>
       )}
+
+      {/* Bulk Publish / Unpublish Confirmation Modal */}
+      {bulkConfirmAction && (() => {
+        const copy = formatBulkConfirmCopy(bulkConfirmAction, selectedProductIds.size);
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="bulk-publish-modal-title"
+              className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-gray-200 space-y-4"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <h3
+                  id="bulk-publish-modal-title"
+                  className="font-heading text-base font-bold uppercase text-gray-900"
+                >
+                  {copy.title}
+                </h3>
+                <button
+                  type="button"
+                  disabled={isApplyingBulkPublish}
+                  onClick={() => setBulkConfirmAction(null)}
+                  className="p-1 text-gray-400 hover:text-gray-700 rounded-lg cursor-pointer"
+                  aria-label="Cerrar"
+                >
+                  <X size={16} />
+                </button>
+              </div>
+              <p className="text-xs sm:text-sm text-gray-600 leading-relaxed">{copy.description}</p>
+              <div className="flex flex-col sm:flex-row gap-2.5 pt-2">
+                <button
+                  type="button"
+                  disabled={isApplyingBulkPublish}
+                  onClick={() => setBulkConfirmAction(null)}
+                  className="flex-1 py-2.5 px-4 rounded-xl border border-gray-200 text-xs font-bold text-gray-700 hover:bg-gray-100 transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  disabled={isApplyingBulkPublish}
+                  onClick={handleConfirmBulkPublish}
+                  className={`flex-1 py-2.5 px-4 rounded-xl text-white text-xs font-bold transition-all shadow-md cursor-pointer disabled:opacity-50 ${
+                    bulkConfirmAction === "publish"
+                      ? "bg-emerald-600 hover:bg-emerald-700"
+                      : "bg-gray-900 hover:bg-black"
+                  }`}
+                >
+                  {isApplyingBulkPublish ? "Aplicando..." : copy.confirmLabel}
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Product Import / Export Modal */}
       <ProductImportExportModal
