@@ -790,6 +790,33 @@ export async function saveProductToSupabase(
   }
 }
 
+function applyProductsEnabledCachePatch(
+  updatedIds: Set<string>,
+  enabled: boolean,
+  nowIso: string
+) {
+  const updatedDate = nowIso.split("T")[0];
+  const applyPatch = (p: Product): Product =>
+    updatedIds.has(p.id) ? { ...p, enabled, updatedAt: updatedDate } : p;
+
+  productBySlugCache.forEach((existing, slug) => {
+    if (updatedIds.has(existing.id)) {
+      productBySlugCache.set(slug, { ...existing, enabled, updatedAt: updatedDate });
+    }
+  });
+  if (memoryProductsCache) {
+    memoryProductsCache = memoryProductsCache.map(applyPatch);
+  }
+  if (memoryFullProductsCache) {
+    memoryFullProductsCache = memoryFullProductsCache.map(applyPatch);
+  }
+  clearCatalogPageStorageCache();
+
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event("products_updated"));
+  }
+}
+
 export async function updateProductEnabledInSupabase(
   id: string,
   enabled: boolean
@@ -809,31 +836,59 @@ export async function updateProductEnabledInSupabase(
     }
 
     const updatedEnabled = data ? data.enabled !== false : enabled;
-    const applyPatch = (p: Product): Product =>
-      p.id === id ? { ...p, enabled: updatedEnabled, updatedAt: nowIso.split("T")[0] } : p;
-
-    if (data?.slug && productBySlugCache.has(data.slug)) {
-      const existing = productBySlugCache.get(data.slug);
-      if (existing) {
-        productBySlugCache.set(data.slug, { ...existing, enabled: updatedEnabled });
-      }
-    }
-    if (memoryProductsCache) {
-      memoryProductsCache = memoryProductsCache.map(applyPatch);
-    }
-    if (memoryFullProductsCache) {
-      memoryFullProductsCache = memoryFullProductsCache.map(applyPatch);
-    }
-    clearCatalogPageStorageCache();
-
-    if (typeof window !== "undefined") {
-      window.dispatchEvent(new Event("products_updated"));
-    }
+    applyProductsEnabledCachePatch(new Set([id]), updatedEnabled, nowIso);
 
     return { success: true, enabled: updatedEnabled };
   } catch (err) {
     console.error("updateProductEnabledInSupabase exception:", err);
     return { success: false, enabled: !enabled, error: err };
+  }
+}
+
+export async function bulkUpdateProductsEnabledInSupabase(
+  ids: string[],
+  enabled: boolean
+): Promise<{ success: boolean; updatedIds: string[]; error?: any }> {
+  const uniqueIds = Array.from(new Set(ids)).filter(Boolean);
+  if (uniqueIds.length === 0) {
+    return { success: true, updatedIds: [] };
+  }
+
+  try {
+    const nowIso = new Date().toISOString();
+    const CHUNK_SIZE = 150;
+    const confirmedIds: string[] = [];
+
+    for (let i = 0; i < uniqueIds.length; i += CHUNK_SIZE) {
+      const chunk = uniqueIds.slice(i, i + CHUNK_SIZE);
+      const { data, error } = await supabase
+        .from("products")
+        .update({ enabled, updated_at: nowIso })
+        .in("id", chunk)
+        .select("id");
+
+      if (error) {
+        console.error("Supabase bulk update product enabled error:", error);
+        if (confirmedIds.length > 0) {
+          applyProductsEnabledCachePatch(new Set(confirmedIds), enabled, nowIso);
+        }
+        return { success: false, updatedIds: confirmedIds, error };
+      }
+
+      if (Array.isArray(data) && data.length > 0) {
+        for (const row of data) {
+          if (row?.id) confirmedIds.push(String(row.id));
+        }
+      } else {
+        confirmedIds.push(...chunk);
+      }
+    }
+
+    applyProductsEnabledCachePatch(new Set(confirmedIds), enabled, nowIso);
+    return { success: true, updatedIds: confirmedIds };
+  } catch (err) {
+    console.error("bulkUpdateProductsEnabledInSupabase exception:", err);
+    return { success: false, updatedIds: [], error: err };
   }
 }
 
