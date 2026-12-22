@@ -23,14 +23,95 @@ export function parseSupplierFilterIds(supplierIds?: string[]): {
 }
 
 /**
- * Normaliza texto para búsqueda insensible a mayúsculas y tildes.
+ * Normaliza texto para búsqueda insensible a mayúsculas, tildes y espacios extra.
  */
 export function normalizeSearchText(value: string): string {
   return (value || "")
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
+    .replace(/\s+/g, " ")
     .trim();
+}
+
+/**
+ * Devuelve los IDs de proveedores cuyo nombre coincide con el término de búsqueda
+ * (insensible a mayúsculas, tildes y espacios).
+ */
+export function findMatchingSupplierIds(
+  suppliers: Pick<Supplier, "id" | "name">[],
+  rawSearch: string
+): string[] {
+  const normalizedQuery = normalizeSearchText(rawSearch);
+  if (!normalizedQuery || !Array.isArray(suppliers) || suppliers.length === 0) {
+    return [];
+  }
+  return suppliers
+    .filter((supplier) => {
+      const normalizedName = normalizeSearchText(supplier.name);
+      return Boolean(normalizedName) && normalizedName.includes(normalizedQuery);
+    })
+    .map((supplier) => supplier.id)
+    .filter(Boolean);
+}
+
+/**
+ * Arma las cláusulas OR de búsqueda pública en Supabase combinando texto del producto
+ * y proveedores coincidentes para que se evalúen junto al resto de los filtros (AND).
+ */
+export function buildCatalogSearchOrClauses(
+  rawSearch: string,
+  matchingSupplierIds: string[] = []
+): string[] {
+  const safe = (rawSearch || "").replace(/[(),%]/g, " ").trim();
+  const normalizedWords = safe
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
+  const slugPattern = normalizedWords.join("%");
+
+  const orClauses: string[] = [];
+  if (safe) {
+    orClauses.push(
+      `title.ilike.%${safe}%`,
+      `sku.ilike.%${safe}%`,
+      `short_description.ilike.%${safe}%`
+    );
+    if (slugPattern) {
+      orClauses.push(`slug.ilike.%${slugPattern}%`);
+    }
+  }
+
+  const validSupplierIds = Array.from(
+    new Set(matchingSupplierIds.map((id) => id.trim()).filter(Boolean))
+  );
+  if (validSupplierIds.length > 0) {
+    orClauses.push(`supplier_id.in.(${validSupplierIds.join(",")})`);
+  }
+
+  return orClauses;
+}
+
+/**
+ * Resuelve los valores permitidos de la columna `linea` para mantener
+ * estrictamente separadas las líneas `practica` y `premium`.
+ */
+export function resolveLineaFilterValues(linea?: string): {
+  mode: "none" | "in" | "eq";
+  values: string[];
+} {
+  if (!linea || linea === "todas") {
+    return { mode: "none", values: [] };
+  }
+  if (linea === "practica") {
+    return { mode: "in", values: ["practica", "ambas"] };
+  }
+  if (linea === "premium") {
+    return { mode: "in", values: ["premium", "ambas"] };
+  }
+  return { mode: "eq", values: [linea] };
 }
 
 /**

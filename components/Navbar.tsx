@@ -107,7 +107,7 @@ export default function Navbar() {
     }
   }, [pathname, searchParams, isCompraFacilRoute, isInteriorismoRoute]);
 
-  const isCompraFacil = isCompraFacilRoute || activeLine === "practica";
+  const isCompraFacil = isCompraFacilRoute || (!isInteriorismoRoute && activeLine === "practica");
   const isWhiteHeader = isCompraFacil;
 
   const [showNavbar, setShowNavbar] = useState(!isHome);
@@ -172,10 +172,19 @@ export default function Navbar() {
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (searchQuery.trim()) {
-      const lineaParam = isCompraFacil ? "&linea=practica" : "&linea=premium";
+      const qLinea = searchParams?.get("linea");
+      const resolvedLinea =
+        isCompraFacilRoute || qLinea === "practica"
+          ? "practica"
+          : isInteriorismoRoute || qLinea === "premium"
+          ? "premium"
+          : activeLine === "practica"
+          ? "practica"
+          : "premium";
+      setIsMobileMenuOpen(false);
       window.location.href = `/productos?buscar=${encodeURIComponent(
         searchQuery.trim()
-      )}${lineaParam}`;
+      )}&linea=${resolvedLinea}`;
     }
   };
 
