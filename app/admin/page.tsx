@@ -39,6 +39,7 @@ import {
   getStoredProducts,
   saveStoredProducts,
   fetchProducts,
+  fetchProductById,
   saveProductToSupabase,
   updateProductEnabledInSupabase,
   bulkUpdateProductsEnabledInSupabase,
@@ -304,10 +305,11 @@ function AdminDashboardContent({
     if (cached && cached.length > 0) {
       setProducts(cached);
     }
-    fetchProducts({ full: true })
+    fetchProducts({ full: false })
       .then((prods) => setProducts(prods))
       .finally(() => setIsLoadingProducts(false));
     const handleProdsUpdate = () => {
+      if (selectedSupplierFilters.length > 0 || selectedStatusFilter !== "all") return;
       const updated = getStoredProducts();
       setProducts(updated);
       if (updated.length > 0) setIsLoadingProducts(false);
@@ -385,6 +387,33 @@ function AdminDashboardContent({
     return () => window.removeEventListener("media_updated", handleUpdate);
   }, []);
 
+  const hasMountedFiltersRef = useRef(false);
+
+  useEffect(() => {
+    if (!hasMountedFiltersRef.current) {
+      hasMountedFiltersRef.current = true;
+      return;
+    }
+    let cancelled = false;
+    setIsLoadingProducts(true);
+    const hasDbFilter = selectedSupplierFilters.length > 0 || selectedStatusFilter !== "all";
+    fetchProducts({
+      full: false,
+      force: hasDbFilter,
+      supplierIds: selectedSupplierFilters,
+      status: selectedStatusFilter,
+    })
+      .then((prods) => {
+        if (!cancelled) setProducts(prods);
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoadingProducts(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedSupplierFilters, selectedStatusFilter]);
+
   const handleUploadToProduct = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (!files || files.length === 0 || !editingProduct) return;
@@ -441,8 +470,27 @@ function AdminDashboardContent({
       ...prod,
       supplierId: prod.supplierId ?? null,
     };
+    const initialSnapshot = JSON.stringify(normalized);
     setEditingProduct(normalized);
-    initialProductSnapshotRef.current = JSON.stringify(normalized);
+    initialProductSnapshotRef.current = initialSnapshot;
+
+    // Si viene del listado liviano (CATALOG_LITE_COLUMNS), hidratar el registro completo desde Supabase
+    if (prod.id) {
+      fetchProductById(prod.id).then((fullProd) => {
+        if (!fullProd) return;
+        const fullNormalized: Partial<Product> = {
+          ...fullProd,
+          supplierId: fullProd.supplierId ?? null,
+        };
+        setEditingProduct((prev) => {
+          if (!prev || prev.id !== prod.id) return prev;
+          // Solo reemplazar si el usuario todavía no modificó nada sobre la versión liviana
+          if (JSON.stringify(prev) !== initialSnapshot) return prev;
+          initialProductSnapshotRef.current = JSON.stringify(fullNormalized);
+          return fullNormalized;
+        });
+      });
+    }
   };
 
   // Helper to check if current editing product has unsaved changes

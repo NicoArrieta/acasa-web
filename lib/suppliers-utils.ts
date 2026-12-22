@@ -1,6 +1,28 @@
 import type { Product, Supplier } from "./types";
 
 /**
+ * Separa los IDs de proveedor reales de la opción especial "none" (sin proveedor)
+ * para armar consultas precisas en Supabase sin perder filas.
+ */
+export function parseSupplierFilterIds(supplierIds?: string[]): {
+  includeNone: boolean;
+  realIds: string[];
+  hasFilter: boolean;
+} {
+  if (!Array.isArray(supplierIds) || supplierIds.length === 0) {
+    return { includeNone: false, realIds: [], hasFilter: false };
+  }
+  const unique = Array.from(new Set(supplierIds.map((id) => id.trim()).filter(Boolean)));
+  const includeNone = unique.includes("none");
+  const realIds = unique.filter((id) => id !== "none");
+  return {
+    includeNone,
+    realIds,
+    hasFilter: includeNone || realIds.length > 0,
+  };
+}
+
+/**
  * Normaliza texto para búsqueda insensible a mayúsculas y tildes.
  */
 export function normalizeSearchText(value: string): string {
@@ -130,7 +152,10 @@ export function filterAdminProducts(
       if (!matchSub) return false;
     }
     if (sups.length > 0) {
-      if (!p.supplierId || !sups.includes(p.supplierId)) return false;
+      const wantsNone = sups.includes("none");
+      const matchesNone = wantsNone && !p.supplierId;
+      const matchesReal = Boolean(p.supplierId && sups.includes(p.supplierId));
+      if (!matchesNone && !matchesReal) return false;
     }
     if (qWords.length > 0) {
       const haystack = normalizeSearchText(`${p.title} ${p.sku || ""} ${p.slug || ""}`);

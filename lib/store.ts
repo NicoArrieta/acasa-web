@@ -11,7 +11,7 @@ import {
 } from "./types";
 import { INITIAL_PRODUCTS, INITIAL_ORDERS, CATEGORIES, INITIAL_ATTRIBUTES } from "./data";
 import { supabase } from "./supabase";
-import { validateSupplierName, productMatchesAnyCategory } from "./suppliers-utils";
+import { validateSupplierName, productMatchesAnyCategory, parseSupplierFilterIds } from "./suppliers-utils";
 
 const STORAGE_KEYS = {
   PRODUCTS: "acasa_products_v3",
@@ -600,13 +600,44 @@ export async function fetchRelatedProducts(
   return [];
 }
 
-async function fetchProductsFromSupabase(full: boolean): Promise<Product[]> {
+export interface FetchProductsFilters {
+  supplierIds?: string[];
+  status?: "all" | "enabled" | "disabled";
+}
+
+function applyProductsDbFilters(query: any, filters?: FetchProductsFilters) {
+  let q = query;
+  const parsed = parseSupplierFilterIds(filters?.supplierIds);
+  if (parsed.hasFilter) {
+    if (parsed.includeNone && parsed.realIds.length > 0) {
+      q = q.or(`supplier_id.is.null,supplier_id.in.(${parsed.realIds.join(",")})`);
+    } else if (parsed.includeNone) {
+      q = q.is("supplier_id", null);
+    } else if (parsed.realIds.length > 0) {
+      q = q.in("supplier_id", parsed.realIds);
+    }
+  }
+
+  if (filters?.status === "enabled") {
+    q = q.eq("enabled", true);
+  } else if (filters?.status === "disabled") {
+    q = q.eq("enabled", false);
+  }
+
+  return q;
+}
+
+async function fetchProductsFromSupabase(
+  full: boolean,
+  filters?: FetchProductsFilters
+): Promise<Product[]> {
   const pageSize = 1000;
   const cols = full ? "*" : CATALOG_LITE_COLUMNS;
 
-  const firstRes = await supabase
-    .from("products")
-    .select(cols, { count: "exact" })
+  const firstRes = await applyProductsDbFilters(
+    supabase.from("products").select(cols, { count: "exact" }),
+    filters
+  )
     .order("created_at", { ascending: false })
     .order("id", { ascending: true })
     .range(0, pageSize - 1);
@@ -616,26 +647,46 @@ async function fetchProductsFromSupabase(full: boolean): Promise<Product[]> {
   }
 
   const allRows: any[] = [...(firstRes.data || [])];
-  const totalCount = firstRes.count ?? allRows.length;
+  const totalCount = firstRes.count;
 
-  if (totalCount > pageSize && allRows.length === pageSize) {
-    const totalPages = Math.ceil(totalCount / pageSize);
-    const remainingPages = Array.from({ length: totalPages - 1 }, (_, i) => i + 1);
-    const results = await Promise.all(
-      remainingPages.map((p) => {
-        const from = p * pageSize;
+  // Paginación segura: si hay más de 1.000 filas (por count o porque la página vino llena),
+  // continúa trayendo páginas hasta completar todo el conjunto sin perder filas silenciosamente.
+  if (
+    (typeof totalCount === "number" && totalCount > allRows.length) ||
+    (totalCount === null && allRows.length === pageSize)
+  ) {
+    if (typeof totalCount === "number" && totalCount > pageSize) {
+      const totalPages = Math.ceil(totalCount / pageSize);
+      const remainingPages = Array.from({ length: totalPages - 1 }, (_, i) => i + 1);
+      const results = await Promise.all(
+        remainingPages.map((p) => {
+          const from = p * pageSize;
+          const to = from + pageSize - 1;
+          return applyProductsDbFilters(supabase.from("products").select(cols), filters)
+            .order("created_at", { ascending: false })
+            .order("id", { ascending: true })
+            .range(from, to);
+        })
+      );
+      for (const r of results) {
+        if (r.error) throw r.error;
+        if (r.data) allRows.push(...r.data);
+      }
+    } else {
+      let page = 1;
+      while (true) {
+        const from = page * pageSize;
         const to = from + pageSize - 1;
-        return supabase
-          .from("products")
-          .select(cols)
+        const res = await applyProductsDbFilters(supabase.from("products").select(cols), filters)
           .order("created_at", { ascending: false })
           .order("id", { ascending: true })
           .range(from, to);
-      })
-    );
-    for (const r of results) {
-      if (r.error) throw r.error;
-      if (r.data) allRows.push(...r.data);
+        if (res.error) throw res.error;
+        const rows = res.data || [];
+        allRows.push(...rows);
+        if (rows.length < pageSize) break;
+        page += 1;
+      }
     }
   }
 
@@ -645,9 +696,27 @@ async function fetchProductsFromSupabase(full: boolean): Promise<Product[]> {
 export async function fetchProducts(options?: {
   force?: boolean;
   full?: boolean;
+  supplierIds?: string[];
+  status?: "all" | "enabled" | "disabled";
 }): Promise<Product[]> {
   const wantFull = Boolean(options?.full);
   const force = Boolean(options?.force);
+  const parsedSuppliers = parseSupplierFilterIds(options?.supplierIds);
+  const hasDbFilters =
+    parsedSuppliers.hasFilter || (options?.status !== undefined && options.status !== "all");
+
+  if (hasDbFilters) {
+    try {
+      return await fetchProductsFromSupabase(wantFull, {
+        supplierIds: options?.supplierIds,
+        status: options?.status,
+      });
+    } catch (err) {
+      console.error("Failed to fetch filtered products from Supabase:", err);
+      return [];
+    }
+  }
+
   const now = Date.now();
 
   if (!force) {
@@ -695,6 +764,23 @@ export async function fetchProducts(options?: {
   else inFlightLitePromise = promise;
 
   return promise;
+}
+
+export async function fetchProductById(id: string): Promise<Product | null> {
+  if (!id) return null;
+  try {
+    const { data, error } = await supabase
+      .from("products")
+      .select("*")
+      .eq("id", id)
+      .maybeSingle();
+    if (!error && data) {
+      return mapSupabaseRowToProduct(data);
+    }
+  } catch (err) {
+    console.error("Failed to fetch product by id:", err);
+  }
+  return null;
 }
 
 export async function fetchProductBySlug(slug: string): Promise<Product | null> {
