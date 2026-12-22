@@ -11,7 +11,14 @@ import {
 } from "./types";
 import { INITIAL_PRODUCTS, INITIAL_ORDERS, CATEGORIES, INITIAL_ATTRIBUTES } from "./data";
 import { supabase } from "./supabase";
-import { validateSupplierName, productMatchesAnyCategory, parseSupplierFilterIds } from "./suppliers-utils";
+import {
+  validateSupplierName,
+  productMatchesAnyCategory,
+  parseSupplierFilterIds,
+  findMatchingSupplierIds,
+  buildCatalogSearchOrClauses,
+  resolveLineaFilterValues,
+} from "./suppliers-utils";
 
 const STORAGE_KEYS = {
   PRODUCTS: "acasa_products_v3",
@@ -402,14 +409,11 @@ export async function fetchCatalogPage(params: CatalogPageParams): Promise<Catal
         .neq("title", "Producto");
 
       // Linea filter
-      if (params.linea && params.linea !== "todas") {
-        if (params.linea === "practica") {
-          query = query.in("linea", ["practica", "ambas"]);
-        } else if (params.linea === "premium") {
-          query = query.in("linea", ["premium", "ambas"]);
-        } else {
-          query = query.eq("linea", params.linea);
-        }
+      const lineaFilter = resolveLineaFilterValues(params.linea);
+      if (lineaFilter.mode === "in") {
+        query = query.in("linea", lineaFilter.values);
+      } else if (lineaFilter.mode === "eq") {
+        query = query.eq("linea", lineaFilter.values[0]);
       }
 
       // 48hs filter
@@ -445,26 +449,13 @@ export async function fetchCatalogPage(params: CatalogPageParams): Promise<Catal
         }
       }
 
-      // Search filter (supports accented and unaccented queries via slug fallback)
+      // Search filter (supports accented/unaccented queries, slug fallback, and supplier name match)
       const rawSearch = (params.search || "").trim();
       if (rawSearch) {
-        const safe = rawSearch.replace(/[(),%]/g, " ").trim();
-        const normalizedWords = safe
-          .normalize("NFD")
-          .replace(/[\u0300-\u036f]/g, "")
-          .toLowerCase()
-          .split(/[^a-z0-9]+/)
-          .filter(Boolean);
-        const slugPattern = normalizedWords.join("%");
-        if (safe) {
-          const orClauses = [
-            `title.ilike.%${safe}%`,
-            `sku.ilike.%${safe}%`,
-            `short_description.ilike.%${safe}%`,
-          ];
-          if (slugPattern) {
-            orClauses.push(`slug.ilike.%${slugPattern}%`);
-          }
+        const suppliers = memorySuppliersCache ?? (await fetchSuppliers());
+        const matchingSupplierIds = findMatchingSupplierIds(suppliers, rawSearch);
+        const orClauses = buildCatalogSearchOrClauses(rawSearch, matchingSupplierIds);
+        if (orClauses.length > 0) {
           query = query.or(orClauses.join(","));
         }
       }
