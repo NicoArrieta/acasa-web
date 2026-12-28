@@ -1,7 +1,14 @@
 "use client";
 
-import React, { useState, useEffect, useMemo } from "react";
-import { useSearchParams } from "next/navigation";
+import React, { useState, useEffect, useMemo, useRef, useCallback } from "react";
+import { useSearchParams, usePathname } from "next/navigation";
+import {
+  parseCatalogSearchParams,
+  buildCatalogQueryString,
+  computeCatalogScrollTop,
+  resolveEffectiveCatalogSearch,
+  type CatalogUrlState,
+} from "@/lib/catalog-url";
 import {
   formatCurrency,
   fetchCatalogPage,
@@ -59,50 +66,102 @@ export default function ProductsCatalog({
   containerClassName,
 }: ProductsCatalogProps) {
   const searchParams = useSearchParams();
-  const categoryParam = searchParams.get("categoria") || initialCategory || "todas";
-  const subcategoryParam = searchParams.get("sub") || "";
-  const queryParam = searchParams.get("buscar") || "";
-  const lineaParam = searchParams.get("linea") || initialLinea || "";
-  const minParam = searchParams.get("min");
-  const maxParam = searchParams.get("max");
+  const pathname = usePathname();
+  const catalogRootRef = useRef<HTMLDivElement | null>(null);
+  const urlDefaults = useMemo(
+    () => ({ initialCategory, initialLinea }),
+    [initialCategory, initialLinea]
+  );
+  const initialUrlState = useMemo(
+    () => parseCatalogSearchParams(searchParams, urlDefaults),
+    // Solo para inicialización inicial del estado
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    []
+  );
+  const searchParamsStr = searchParams.toString();
 
   const [categories, setCategories] = useState<Category[]>(CATEGORIES);
-  const [selectedCategory, setSelectedCategory] = useState<string>(categoryParam);
-  const [selectedSubcategory, setSelectedSubcategory] = useState<string>(subcategoryParam);
-  const [selectedLinea, setSelectedLinea] = useState<string>(lineaParam);
-  const [only48hs, setOnly48hs] = useState<boolean>(false);
-  const [searchTerm, setSearchTerm] = useState<string>(queryParam);
-  const [debouncedSearch, setDebouncedSearch] = useState<string>(queryParam);
-  const [sortBy, setSortBy] = useState<string>("featured");
-  const [currentPage, setCurrentPage] = useState<number>(1);
+  const [selectedCategory, setSelectedCategory] = useState<string>(initialUrlState.category);
+  const [selectedSubcategory, setSelectedSubcategory] = useState<string>(initialUrlState.subcategory);
+  const [selectedLinea, setSelectedLinea] = useState<string>(initialUrlState.linea);
+  const [only48hs, setOnly48hs] = useState<boolean>(initialUrlState.only48hs);
+  const [searchTerm, setSearchTerm] = useState<string>(initialUrlState.search);
+  const [debouncedSearch, setDebouncedSearch] = useState<string>(initialUrlState.search);
+  const [sortBy, setSortBy] = useState<string>(initialUrlState.sortBy);
+  const [currentPage, setCurrentPage] = useState<number>(initialUrlState.page);
   const [minBound, setMinBound] = useState<number>(0);
   const [maxBound, setMaxBound] = useState<number>(5000000);
+  const minBoundRef = useRef<number>(0);
+  const maxBoundRef = useRef<number>(5000000);
   const [priceRange, setPriceRange] = useState<[number, number]>([
-    minParam ? Number(minParam) : 0,
-    maxParam ? Number(maxParam) : 5000000,
+    initialUrlState.minPrice ?? 0,
+    initialUrlState.maxPrice ?? 5000000,
   ]);
   const [isPriceFilterActive, setIsPriceFilterActive] = useState<boolean>(
-    Boolean(minParam || maxParam)
+    initialUrlState.minPrice !== undefined || initialUrlState.maxPrice !== undefined
   );
 
+  const syncUrlState = useCallback(
+    (patch: Partial<CatalogUrlState> & { isPriceFilterActive?: boolean }) => {
+      if (typeof window === "undefined") return;
+      const baseSearch = resolveEffectiveCatalogSearch(
+        searchParamsStr,
+        window.location.search
+      );
+      const nextQs = buildCatalogQueryString(baseSearch, patch, urlDefaults);
+      if (nextQs === baseSearch) return;
+      const currentPathname = window.location.pathname || pathname;
+      const nextUrl = nextQs ? `${currentPathname}?${nextQs}` : currentPathname;
+      window.history.replaceState(null, "", nextUrl);
+    },
+    [searchParamsStr, urlDefaults, pathname]
+  );
+
+  const scrollToCatalogStart = useCallback(() => {
+    if (typeof window === "undefined") return;
+    const targetEl = catalogRootRef.current;
+    if (!targetEl) {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      return;
+    }
+    const headerEl = document.querySelector("header");
+    const headerHeight = headerEl ? headerEl.getBoundingClientRect().height : 0;
+    const top = computeCatalogScrollTop({
+      elementTopRelativeToViewport: targetEl.getBoundingClientRect().top,
+      currentScrollY: window.scrollY,
+      headerHeight,
+      extraPadding: 12,
+    });
+    window.scrollTo({ top, behavior: "smooth" });
+  }, []);
+
   // Debounce search term slightly to keep Supabase queries snappy while typing
+  const prevSearchRef = useRef<string>(initialUrlState.search);
   useEffect(() => {
-    const t = setTimeout(() => setDebouncedSearch(searchTerm), 220);
+    const t = setTimeout(() => {
+      setDebouncedSearch(searchTerm);
+      if (prevSearchRef.current !== searchTerm) {
+        prevSearchRef.current = searchTerm;
+        setCurrentPage(1);
+        syncUrlState({ search: searchTerm, page: 1 });
+      }
+    }, 220);
     return () => clearTimeout(t);
-  }, [searchTerm]);
+  }, [searchTerm, syncUrlState]);
 
   const initialCachedPage = getCachedCatalogPage({
-    page: 1,
+    page: initialUrlState.page,
     pageSize: PRODUCTS_PER_PAGE,
-    category: categoryParam,
-    subcategory: subcategoryParam,
-    linea: lineaParam,
-    only48hs: false,
-    search: queryParam,
-    sortBy: "featured",
-    minPrice: minParam ? Number(minParam) : undefined,
-    maxPrice: maxParam ? Number(maxParam) : undefined,
-    isPriceFilterActive: Boolean(minParam || maxParam),
+    category: initialUrlState.category,
+    subcategory: initialUrlState.subcategory,
+    linea: initialUrlState.linea,
+    only48hs: initialUrlState.only48hs,
+    search: initialUrlState.search,
+    sortBy: initialUrlState.sortBy,
+    minPrice: initialUrlState.minPrice,
+    maxPrice: initialUrlState.maxPrice,
+    isPriceFilterActive:
+      initialUrlState.minPrice !== undefined || initialUrlState.maxPrice !== undefined,
   });
 
   const [pageItems, setPageItems] = useState<Product[]>(initialCachedPage?.items || []);
@@ -112,9 +171,15 @@ export default function ProductsCatalog({
   // Load min/max price bounds cleanly (1-row min + 1-row max)
   useEffect(() => {
     fetchCatalogPriceBounds().then((b) => {
+      minBoundRef.current = b.minBound;
+      maxBoundRef.current = b.maxBound;
       setMinBound(b.minBound);
       setMaxBound(b.maxBound);
-      if (!minParam && !maxParam && !isPriceFilterActive) {
+      if (
+        initialUrlState.minPrice === undefined &&
+        initialUrlState.maxPrice === undefined &&
+        !isPriceFilterActive
+      ) {
         setPriceRange([b.minBound, b.maxBound]);
       }
     });
@@ -135,16 +200,48 @@ export default function ProductsCatalog({
     return () => window.removeEventListener("categories_updated", handleCatUpdate);
   }, []);
 
-  // Sync URL parameters
+  // Sync URL parameters (hidratación inicial en output: export + navegación atrás/adelante)
+  const applyUrlParams = useCallback(
+    (rawSearch: string) => {
+      const parsed = parseCatalogSearchParams(new URLSearchParams(rawSearch), urlDefaults);
+      setSelectedCategory(parsed.category);
+      setSelectedSubcategory(parsed.subcategory);
+      setSelectedLinea(parsed.linea);
+      setCurrentPage(parsed.page);
+      setSortBy(parsed.sortBy);
+      setOnly48hs(parsed.only48hs);
+      prevSearchRef.current = parsed.search;
+      setSearchTerm(parsed.search);
+      setDebouncedSearch(parsed.search);
+      if (parsed.minPrice !== undefined || parsed.maxPrice !== undefined) {
+        setPriceRange([
+          parsed.minPrice ?? minBoundRef.current,
+          parsed.maxPrice ?? maxBoundRef.current,
+        ]);
+        setIsPriceFilterActive(true);
+      } else {
+        setIsPriceFilterActive(false);
+      }
+    },
+    [urlDefaults]
+  );
+
   useEffect(() => {
-    if (categoryParam) setSelectedCategory(categoryParam);
-    if (subcategoryParam) setSelectedSubcategory(subcategoryParam);
-    if (queryParam) {
-      setSearchTerm(queryParam);
-      setDebouncedSearch(queryParam);
-    }
-    if (lineaParam) setSelectedLinea(lineaParam);
-  }, [categoryParam, subcategoryParam, queryParam, lineaParam]);
+    const effective = resolveEffectiveCatalogSearch(
+      searchParamsStr,
+      typeof window !== "undefined" ? window.location.search : undefined
+    );
+    applyUrlParams(effective);
+  }, [searchParamsStr, applyUrlParams]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const handlePopState = () => {
+      applyUrlParams(window.location.search.replace(/^\?/, ""));
+    };
+    window.addEventListener("popstate", handlePopState);
+    return () => window.removeEventListener("popstate", handlePopState);
+  }, [applyUrlParams]);
 
   const activeCategoryObj = useMemo(() => {
     const direct = categories.find((c) => c.slug === selectedCategory);
@@ -196,27 +293,49 @@ export default function ProductsCatalog({
     setPriceRange(range);
     setIsPriceFilterActive(true);
     setCurrentPage(1);
+    syncUrlState({
+      minPrice: range[0],
+      maxPrice: range[1],
+      isPriceFilterActive: true,
+      page: 1,
+    });
   };
 
   const handleResetPriceFilter = () => {
     setPriceRange([minBound, maxBound]);
     setIsPriceFilterActive(false);
     setCurrentPage(1);
+    syncUrlState({
+      isPriceFilterActive: false,
+      page: 1,
+    });
   };
 
-  // Reset page when any filter or search changes
-  useEffect(() => {
+  const handleSelectCategory = (nextCategory: string) => {
+    setSelectedCategory(nextCategory);
+    setSelectedSubcategory("");
     setCurrentPage(1);
-  }, [
-    selectedCategory,
-    selectedSubcategory,
-    selectedLinea,
-    only48hs,
-    debouncedSearch,
-    sortBy,
-    isPriceFilterActive,
-    priceRange,
-  ]);
+    syncUrlState({
+      category: nextCategory,
+      subcategory: "",
+      page: 1,
+    });
+  };
+
+  const handleSelectSubcategory = (nextSub: string) => {
+    setSelectedSubcategory(nextSub);
+    setCurrentPage(1);
+    syncUrlState({
+      subcategory: nextSub,
+      page: 1,
+    });
+  };
+
+  const handlePageChange = (nextPage: number) => {
+    setCurrentPage(nextPage);
+    syncUrlState({ page: nextPage });
+    scrollToCatalogStart();
+  };
 
   // Fetch ONLY current page (16 items) from Supabase + prefetch next page cleanly
   useEffect(() => {
@@ -277,7 +396,7 @@ export default function ProductsCatalog({
   const totalPages = Math.max(1, Math.ceil(totalCount / PRODUCTS_PER_PAGE));
 
   return (
-    <div className={containerClassName ?? "w-[90%] mx-auto py-[3vh] sm:py-[5vh]"}>
+    <div ref={catalogRootRef} className={containerClassName ?? "w-[90%] mx-auto py-[3vh] sm:py-[5vh]"}>
       {/* Clean Catalog Header */}
       {customHeader ? (
         <div className="mb-[2.5vh] sm:mb-[3vh]">
@@ -337,10 +456,7 @@ export default function ProductsCatalog({
         {/* Categories Pills - Smooth horizontal swipe on mobile, clean wrap on desktop */}
         <div className="flex items-center space-x-[2.2vw] sm:space-x-0 sm:flex-wrap sm:gap-x-[0.65vw] sm:gap-y-[0.9vh] overflow-x-auto sm:overflow-visible pb-[1.2vh] scrollbar-none -mx-[5vw] px-[5vw] sm:mx-0 sm:px-0">
           <button
-            onClick={() => {
-              setSelectedCategory("todas");
-              setSelectedSubcategory("");
-            }}
+            onClick={() => handleSelectCategory("todas")}
             className={`text-[3.6vw] sm:text-[1.6vw] lg:text-[0.95vw] font-semibold uppercase tracking-wider px-[4.6vw] sm:px-[2.4vw] lg:px-[1.5vw] py-[1.2vh] sm:py-[1vh] rounded-full whitespace-nowrap transition-all cursor-pointer ${
               selectedCategory === "todas"
                 ? "bg-black text-white font-bold shadow-xs"
@@ -352,10 +468,7 @@ export default function ProductsCatalog({
           {CATALOG_PILL_CATEGORIES.map((cat) => (
             <button
               key={cat.slug}
-              onClick={() => {
-                setSelectedCategory(cat.slug);
-                setSelectedSubcategory("");
-              }}
+              onClick={() => handleSelectCategory(cat.slug)}
               className={`text-[3.6vw] sm:text-[1.6vw] lg:text-[0.95vw] font-semibold uppercase tracking-wider px-[4.6vw] sm:px-[2.4vw] lg:px-[1.5vw] py-[1.2vh] sm:py-[1vh] rounded-full whitespace-nowrap transition-all cursor-pointer ${
                 selectedCategory === cat.slug
                   ? "bg-black text-white font-bold shadow-xs"
@@ -394,7 +507,12 @@ export default function ProductsCatalog({
             {/* 48hs Fast Delivery Toggle */}
             <button
               type="button"
-              onClick={() => setOnly48hs(!only48hs)}
+              onClick={() => {
+                const next = !only48hs;
+                setOnly48hs(next);
+                setCurrentPage(1);
+                syncUrlState({ only48hs: next, page: 1 });
+              }}
               className={`inline-flex items-center space-x-[1.2vw] sm:space-x-[0.4vw] text-[3.2vw] sm:text-[1.3vw] lg:text-[0.78vw] uppercase tracking-wider px-[3.5vw] sm:px-[1.6vw] lg:px-[0.9vw] py-[1vh] sm:py-[0.8vh] rounded-md transition-all border whitespace-nowrap cursor-pointer ${
                 only48hs
                   ? "bg-[#c25e1a] border-[#c25e1a] text-white font-bold shadow-xs"
@@ -408,7 +526,12 @@ export default function ProductsCatalog({
             {/* Sort Dropdown */}
             <select
               value={sortBy}
-              onChange={(e) => setSortBy(e.target.value)}
+              onChange={(e) => {
+                const nextSort = e.target.value;
+                setSortBy(nextSort);
+                setCurrentPage(1);
+                syncUrlState({ sortBy: nextSort, page: 1 });
+              }}
               className="flex-1 sm:flex-none text-[3.4vw] sm:text-[1.4vw] lg:text-[0.8vw] border border-gray-300 rounded-md px-[3vw] sm:px-[1.8vw] lg:px-[1vw] py-[1vh] sm:py-[0.8vh] outline-none bg-white text-gray-700 focus:border-black cursor-pointer"
             >
               <option value="featured">Destacados</option>
@@ -437,7 +560,7 @@ export default function ProductsCatalog({
             Subcategoría:
           </span>
           <button
-            onClick={() => setSelectedSubcategory("")}
+            onClick={() => handleSelectSubcategory("")}
             className={`text-[2.8vw] sm:text-[1.2vw] lg:text-[0.68vw] px-[3vw] sm:px-[1.4vw] lg:px-[0.8vw] py-[0.5vh] sm:py-[0.35vh] rounded-[1vw] sm:rounded-[0.3vw] lg:rounded-[0.2vw] uppercase tracking-wider whitespace-nowrap ${
               selectedSubcategory === ""
                 ? "bg-gray-800 text-white font-bold"
@@ -449,7 +572,7 @@ export default function ProductsCatalog({
           {activeCategoryObj.subcategories.map((sub) => (
             <button
               key={sub.slug}
-              onClick={() => setSelectedSubcategory(sub.slug)}
+              onClick={() => handleSelectSubcategory(sub.slug)}
               className={`text-[2.8vw] sm:text-[1.2vw] lg:text-[0.68vw] px-[3vw] sm:px-[1.4vw] lg:px-[0.8vw] py-[0.5vh] sm:py-[0.35vh] rounded-[1vw] sm:rounded-[0.3vw] lg:rounded-[0.2vw] uppercase tracking-wider whitespace-nowrap ${
                 selectedSubcategory === sub.slug
                   ? "bg-gray-800 text-white font-bold"
@@ -539,7 +662,18 @@ export default function ProductsCatalog({
                 setSelectedCategory("todas");
                 setSelectedSubcategory("");
                 setSearchTerm("");
-                handleResetPriceFilter();
+                prevSearchRef.current = "";
+                setDebouncedSearch("");
+                setPriceRange([minBound, maxBound]);
+                setIsPriceFilterActive(false);
+                setCurrentPage(1);
+                syncUrlState({
+                  category: "todas",
+                  subcategory: "",
+                  search: "",
+                  isPriceFilterActive: false,
+                  page: 1,
+                });
               }}
               className="w-full sm:w-auto border border-black text-black text-[3.4vw] sm:text-[1.4vw] lg:text-[0.75vw] uppercase tracking-widest font-bold px-[5vw] sm:px-[2.5vw] lg:px-[1.5vw] py-[1.2vh] sm:py-[0.9vh] rounded-[1vw] sm:rounded-[0.3vw] lg:rounded-[0.2vw] hover:bg-black hover:text-white transition-colors"
             >
@@ -579,8 +713,7 @@ export default function ProductsCatalog({
                   type="button"
                   onClick={() => {
                     if (currentPage > 1) {
-                      setCurrentPage(currentPage - 1);
-                      window.scrollTo({ top: 0, behavior: "smooth" });
+                      handlePageChange(currentPage - 1);
                     }
                   }}
                   disabled={currentPage === 1}
@@ -612,10 +745,7 @@ export default function ProductsCatalog({
                     <button
                       key={`page-${pageNum}`}
                       type="button"
-                      onClick={() => {
-                        setCurrentPage(pageNum);
-                        window.scrollTo({ top: 0, behavior: "smooth" });
-                      }}
+                      onClick={() => handlePageChange(pageNum)}
                       className={`min-w-[7.5vw] sm:min-w-[2.4vw] h-[7.5vw] sm:h-[2.4vw] rounded-[1vw] sm:rounded-[0.3vw] text-[3.2vw] sm:text-[1.3vw] lg:text-[0.85vw] font-semibold flex items-center justify-center transition-all ${
                         isCurrent
                           ? "bg-black text-white shadow-sm"
@@ -632,8 +762,7 @@ export default function ProductsCatalog({
                   type="button"
                   onClick={() => {
                     if (currentPage < totalPages) {
-                      setCurrentPage(currentPage + 1);
-                      window.scrollTo({ top: 0, behavior: "smooth" });
+                      handlePageChange(currentPage + 1);
                     }
                   }}
                   disabled={currentPage === totalPages}
