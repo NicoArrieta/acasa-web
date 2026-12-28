@@ -22,6 +22,19 @@ export function parsePositivePage(raw: string | null | undefined): number {
   return parsed;
 }
 
+export function resolveEffectiveCatalogSearch(
+  searchParamsString: string,
+  windowSearch?: string
+): string {
+  if (windowSearch !== undefined) {
+    return windowSearch.replace(/^\?/, "");
+  }
+  if (searchParamsString && searchParamsString.trim() !== "") {
+    return searchParamsString.replace(/^\?/, "");
+  }
+  return "";
+}
+
 export function parseCatalogSearchParams(
   searchParams: { get: (key: string) => string | null },
   defaults: CatalogUrlDefaults = {}

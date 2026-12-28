@@ -54,6 +54,18 @@ test("buildCatalogQueryString conserva parámetros no relacionados", async () =>
   assert.equal(qs, "utm_source=ig&categoria=dormitorio&pagina=2");
 });
 
+test("hidratación inicial en output: export usa window.location.search cuando useSearchParams está vacío", async () => {
+  const { resolveEffectiveCatalogSearch, parseCatalogSearchParams } = await loadCatalogUrl();
+  const effectiveSearch = resolveEffectiveCatalogSearch("", "?categoria=comedor&pagina=3");
+  const parsed = parseCatalogSearchParams(new URLSearchParams(effectiveSearch), {
+    initialLinea: "practica",
+  });
+
+  assert.equal(parsed.category, "comedor");
+  assert.equal(parsed.page, 3);
+  assert.equal(parsed.linea, "practica");
+});
+
 test("computeCatalogScrollTop posiciona el inicio de la sección debajo del header fijo", async () => {
   const { computeCatalogScrollTop } = await loadCatalogUrl();
   const top = computeCatalogScrollTop({

@@ -1,11 +1,12 @@
 "use client";
 
 import React, { useState, useEffect, useMemo, useRef, useCallback } from "react";
-import { useSearchParams, useRouter, usePathname } from "next/navigation";
+import { useSearchParams, usePathname } from "next/navigation";
 import {
   parseCatalogSearchParams,
   buildCatalogQueryString,
   computeCatalogScrollTop,
+  resolveEffectiveCatalogSearch,
   type CatalogUrlState,
 } from "@/lib/catalog-url";
 import {
@@ -65,7 +66,6 @@ export default function ProductsCatalog({
   containerClassName,
 }: ProductsCatalogProps) {
   const searchParams = useSearchParams();
-  const router = useRouter();
   const pathname = usePathname();
   const catalogRootRef = useRef<HTMLDivElement | null>(null);
   const urlDefaults = useMemo(
@@ -91,6 +91,8 @@ export default function ProductsCatalog({
   const [currentPage, setCurrentPage] = useState<number>(initialUrlState.page);
   const [minBound, setMinBound] = useState<number>(0);
   const [maxBound, setMaxBound] = useState<number>(5000000);
+  const minBoundRef = useRef<number>(0);
+  const maxBoundRef = useRef<number>(5000000);
   const [priceRange, setPriceRange] = useState<[number, number]>([
     initialUrlState.minPrice ?? 0,
     initialUrlState.maxPrice ?? 5000000,
@@ -101,13 +103,18 @@ export default function ProductsCatalog({
 
   const syncUrlState = useCallback(
     (patch: Partial<CatalogUrlState> & { isPriceFilterActive?: boolean }) => {
-      const nextQs = buildCatalogQueryString(searchParamsStr, patch, urlDefaults);
-      const currentQs = searchParamsStr;
-      if (nextQs === currentQs) return;
-      const nextUrl = nextQs ? `${pathname}?${nextQs}` : pathname;
-      router.replace(nextUrl, { scroll: false });
+      if (typeof window === "undefined") return;
+      const baseSearch = resolveEffectiveCatalogSearch(
+        searchParamsStr,
+        window.location.search
+      );
+      const nextQs = buildCatalogQueryString(baseSearch, patch, urlDefaults);
+      if (nextQs === baseSearch) return;
+      const currentPathname = window.location.pathname || pathname;
+      const nextUrl = nextQs ? `${currentPathname}?${nextQs}` : currentPathname;
+      window.history.replaceState(null, "", nextUrl);
     },
-    [searchParamsStr, urlDefaults, pathname, router]
+    [searchParamsStr, urlDefaults, pathname]
   );
 
   const scrollToCatalogStart = useCallback(() => {
@@ -164,6 +171,8 @@ export default function ProductsCatalog({
   // Load min/max price bounds cleanly (1-row min + 1-row max)
   useEffect(() => {
     fetchCatalogPriceBounds().then((b) => {
+      minBoundRef.current = b.minBound;
+      maxBoundRef.current = b.maxBound;
       setMinBound(b.minBound);
       setMaxBound(b.maxBound);
       if (
@@ -191,25 +200,48 @@ export default function ProductsCatalog({
     return () => window.removeEventListener("categories_updated", handleCatUpdate);
   }, []);
 
-  // Sync URL parameters (al navegar atrás/adelante o entrar por enlace con query params)
+  // Sync URL parameters (hidratación inicial en output: export + navegación atrás/adelante)
+  const applyUrlParams = useCallback(
+    (rawSearch: string) => {
+      const parsed = parseCatalogSearchParams(new URLSearchParams(rawSearch), urlDefaults);
+      setSelectedCategory(parsed.category);
+      setSelectedSubcategory(parsed.subcategory);
+      setSelectedLinea(parsed.linea);
+      setCurrentPage(parsed.page);
+      setSortBy(parsed.sortBy);
+      setOnly48hs(parsed.only48hs);
+      prevSearchRef.current = parsed.search;
+      setSearchTerm(parsed.search);
+      setDebouncedSearch(parsed.search);
+      if (parsed.minPrice !== undefined || parsed.maxPrice !== undefined) {
+        setPriceRange([
+          parsed.minPrice ?? minBoundRef.current,
+          parsed.maxPrice ?? maxBoundRef.current,
+        ]);
+        setIsPriceFilterActive(true);
+      } else {
+        setIsPriceFilterActive(false);
+      }
+    },
+    [urlDefaults]
+  );
+
   useEffect(() => {
-    const parsed = parseCatalogSearchParams(searchParams, urlDefaults);
-    setSelectedCategory(parsed.category);
-    setSelectedSubcategory(parsed.subcategory);
-    setSelectedLinea(parsed.linea);
-    setCurrentPage(parsed.page);
-    setSortBy(parsed.sortBy);
-    setOnly48hs(parsed.only48hs);
-    prevSearchRef.current = parsed.search;
-    setSearchTerm(parsed.search);
-    setDebouncedSearch(parsed.search);
-    if (parsed.minPrice !== undefined || parsed.maxPrice !== undefined) {
-      setPriceRange([parsed.minPrice ?? minBound, parsed.maxPrice ?? maxBound]);
-      setIsPriceFilterActive(true);
-    } else {
-      setIsPriceFilterActive(false);
-    }
-  }, [searchParamsStr, urlDefaults]);
+    const effective = resolveEffectiveCatalogSearch(
+      searchParamsStr,
+      typeof window !== "undefined" ? window.location.search : undefined
+    );
+    applyUrlParams(effective);
+  }, [searchParamsStr, applyUrlParams]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const handlePopState = () => {
+      applyUrlParams(window.location.search.replace(/^\?/, ""));
+    };
+    window.addEventListener("popstate", handlePopState);
+    return () => window.removeEventListener("popstate", handlePopState);
+  }, [applyUrlParams]);
 
   const activeCategoryObj = useMemo(() => {
     const direct = categories.find((c) => c.slug === selectedCategory);
