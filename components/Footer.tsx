@@ -84,7 +84,7 @@ export default function Footer() {
                 FACILIDADES DE PAGO
               </h4>
               <p className="text-[2.8vw] sm:text-[1.2vw] lg:text-[0.75vw] text-gray-400 mt-[0.2vh]">
-                Hasta 6 cuotas sin interés y todas las facilidades con tarjetas.
+                18 cuotas fijas y 6 cuotas sin interés.
               </p>
             </div>
           </div>
@@ -109,7 +109,7 @@ export default function Footer() {
           {/* Col 1: About */}
           <div className="space-y-[1.5vh]">
             <h3 className="font-heading font-bold text-white text-[4.5vw] sm:text-[2vw] lg:text-[1.2vw] tracking-widest">
-              ACASA TIENDA
+              ACASA CALIDAD DE DISEÑO
             </h3>
             <p className="text-[3vw] sm:text-[1.3vw] lg:text-[0.75vw] text-gray-400 leading-relaxed">
               Diseño que acompaña tu forma de vivir. Fabricación y curaduría de muebles de calidad superior para cada ambiente de tu hogar.
@@ -203,11 +203,6 @@ export default function Footer() {
                   Nuestros Showrooms
                 </Link>
               </li>
-              <li>
-                <Link href="/admin" className="text-gray-400 hover:text-white transition-colors">
-                  Panel WooCommerce
-                </Link>
-              </li>
             </ul>
           </div>
 
@@ -228,7 +223,7 @@ export default function Footer() {
               </a>
               <div className="flex items-center text-gray-400">
                 <Mail className="w-[3.5vw] sm:w-[1.5vw] lg:w-[0.9vw] mr-[1vw] sm:mr-[0.4vw] text-gray-400" />
-                info@acasatienda.com.ar
+                ventas@casatienda.com.ar
               </div>
             </div>
           </div>
@@ -236,7 +231,7 @@ export default function Footer() {
 
         {/* Bottom bar */}
         <div className="pt-[4vh] border-t border-gray-800 text-[2.8vw] sm:text-[1.2vw] lg:text-[0.7vw] text-gray-500 flex flex-col sm:flex-row justify-between items-center gap-[1.5vh]">
-          <p>© {new Date().getFullYear()} ACASA TIENDA. Todos los derechos reservados.</p>
+          <p>© {new Date().getFullYear()} ACASA CALIDAD DE DISEÑO. Todos los derechos reservados.</p>
           <p className="tracking-widest uppercase">Mendoza, Argentina</p>
         </div>
       </div>
