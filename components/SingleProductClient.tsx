@@ -544,56 +544,69 @@ export default function SingleProductClient({ slug: propSlug }: { slug?: string 
                 )}
 
                 {/* 2. Precio de Lista + Cuotas en la misma línea */}
-                <div className="flex flex-wrap items-center gap-x-[2vw] sm:gap-x-[0.8vw] gap-y-[0.5vh]">
-                  {transferInfo.enabled && (
-                    <span className="text-[3.2vw] sm:text-[1.3vw] lg:text-[0.85vw] text-gray-500 font-medium">
-                      Precio de lista:
-                    </span>
-                  )}
-                  <span
-                    className={`${
-                      transferInfo.enabled
-                        ? "text-[5vw] sm:text-[2.3vw] lg:text-[1.35vw]"
-                        : "text-[7.5vw] sm:text-[3.8vw] lg:text-[2.2vw]"
-                    } font-bold text-gray-900 tracking-tight leading-none`}
-                  >
-                    {formatCurrency(finalUnitPrice)}
-                  </span>
-                  {strikePrice && strikePrice > finalUnitPrice && (
-                    <>
-                      <span className="text-[3.8vw] sm:text-[1.7vw] lg:text-[1vw] text-gray-400 line-through font-normal leading-none">
-                        {formatCurrency(strikePrice)}
-                      </span>
-                      <span className="inline-flex items-center px-[2vw] sm:px-[0.75vw] py-[0.45vh] sm:py-[0.25vh] rounded-[0.8vw] sm:rounded-[0.35vw] md:rounded-[4px] bg-[#c53030] text-white text-[2.6vw] sm:text-[1vw] lg:text-[0.75vw] font-bold tracking-tight shadow-xs leading-none">
-                        {product.descuentoLeyenda?.trim() ? `${product.descuentoLeyenda.trim()} · ` : ""}
-                        {discountPercent}% off
-                      </span>
-                    </>
-                  )}
-                  {(() => {
-                    const activeInstallments = getEffectiveInstallmentsForProduct(product, storeSettings);
-                    const featuredInstallment = getFeaturedInstallmentForProduct(product, storeSettings);
-                    if (activeInstallments.length === 0 || !featuredInstallment) return null;
-                    const featuredCalc = calculateInstallment(finalUnitPrice, featuredInstallment);
+                {(() => {
+                  const activeInstallments = getEffectiveInstallmentsForProduct(product, storeSettings);
+                  const featuredInstallment = getFeaturedInstallmentForProduct(product, storeSettings);
+                  const featuredCalc =
+                    activeInstallments.length > 0 && featuredInstallment
+                      ? calculateInstallment(finalUnitPrice, featuredInstallment)
+                      : null;
 
-                    return (
-                      <div className="inline-flex flex-wrap items-center gap-x-[1.5vw] sm:gap-x-[0.6vw] gap-y-[0.3vh]">
-                        <span className="text-gray-300 hidden sm:inline">·</span>
-                        <div className="inline-flex items-center space-x-[1.5vw] sm:space-x-[0.4vw] text-gray-800 text-[3.3vw] sm:text-[1.35vw] lg:text-[0.88vw]">
-                          <CreditCard className="w-[4vw] sm:w-[1.5vw] lg:w-[0.95vw] h-[4vw] sm:h-[1.5vw] lg:h-[0.95vw] text-[#c25e1a] flex-shrink-0" />
-                          <span className="font-medium">{featuredCalc.formattedText}</span>
+                  return (
+                    <div className="flex flex-wrap items-center gap-x-[2vw] sm:gap-x-[0.8vw] gap-y-[0.5vh] max-w-full min-w-0">
+                      <div className="flex flex-nowrap sm:flex-wrap items-center gap-x-[1.5vw] sm:gap-x-[0.8vw] min-w-0 max-w-full">
+                        <div className="inline-flex items-baseline gap-x-[1vw] sm:gap-x-[0.5vw] shrink-0">
+                          {transferInfo.enabled && (
+                            <span className="text-[2.6vw] sm:text-[1.3vw] lg:text-[0.85vw] text-gray-500 font-medium whitespace-nowrap">
+                              Precio de lista:
+                            </span>
+                          )}
+                          <span
+                            className={`${
+                              transferInfo.enabled
+                                ? "text-[3.8vw] sm:text-[2.3vw] lg:text-[1.35vw]"
+                                : "text-[6vw] sm:text-[3.8vw] lg:text-[2.2vw]"
+                            } font-bold text-gray-900 tracking-tight leading-none whitespace-nowrap`}
+                          >
+                            {formatCurrency(finalUnitPrice)}
+                          </span>
                         </div>
+
+                        {featuredCalc && (
+                          <div className="inline-flex items-center gap-x-[1vw] sm:gap-x-[0.4vw] text-gray-800 text-[2.6vw] sm:text-[1.35vw] lg:text-[0.88vw] min-w-0">
+                            <span className="text-gray-300 hidden sm:inline shrink-0">·</span>
+                            <CreditCard className="w-[3vw] sm:w-[1.5vw] lg:w-[0.95vw] h-[3vw] sm:h-[1.5vw] lg:h-[0.95vw] text-[#c25e1a] shrink-0" />
+                            <span className="font-medium truncate sm:whitespace-normal">
+                              {featuredCalc.formattedText}
+                            </span>
+                          </div>
+                        )}
+                      </div>
+
+                      {strikePrice && strikePrice > finalUnitPrice && (
+                        <>
+                          <span className="text-[3.5vw] sm:text-[1.7vw] lg:text-[1vw] text-gray-400 line-through font-normal leading-none">
+                            {formatCurrency(strikePrice)}
+                          </span>
+                          <span className="inline-flex items-center px-[2vw] sm:px-[0.75vw] py-[0.45vh] sm:py-[0.25vh] rounded-[0.8vw] sm:rounded-[0.35vw] md:rounded-[4px] bg-[#c53030] text-white text-[2.6vw] sm:text-[1vw] lg:text-[0.75vw] font-bold tracking-tight shadow-xs leading-none">
+                            {product.descuentoLeyenda?.trim() ? `${product.descuentoLeyenda.trim()} · ` : ""}
+                            {discountPercent}% off
+                          </span>
+                        </>
+                      )}
+
+                      {featuredCalc && (
                         <button
                           type="button"
                           onClick={() => setIsInstallmentsModalOpen(true)}
-                          className="text-[2.9vw] sm:text-[1.15vw] lg:text-[0.78vw] font-bold text-[#c25e1a] hover:text-[#9e460e] underline underline-offset-4 cursor-pointer transition-colors"
+                          className="text-[2.9vw] sm:text-[1.15vw] lg:text-[0.78vw] font-bold text-[#c25e1a] hover:text-[#9e460e] underline underline-offset-4 cursor-pointer transition-colors shrink-0"
                         >
                           Ver más cuotas
                         </button>
-                      </div>
-                    );
-                  })()}
-                </div>
+                      )}
+                    </div>
+                  );
+                })()}
 
                 {/* Cantidad y Botón "Añadir al carrito" inmediatamente debajo de las cuotas */}
                 <div className="pt-[1vh] space-y-[1vh]">
