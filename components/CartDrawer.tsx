@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React from "react";
 import Link from "next/link";
 import { useCart } from "@/context/CartContext";
 import { formatCurrency } from "@/lib/store";
@@ -16,15 +16,8 @@ export default function CartDrawer() {
     subtotal,
     totalItems,
   } = useCart();
-  const [postalCode, setPostalCode] = useState("");
-  const [shippingEstimate, setShippingEstimate] = useState<string | null>(null);
 
   if (!isCartOpen) return null;
-
-  const handleEstimateShipping = () => {
-    if (!postalCode.trim()) return;
-    setShippingEstimate("Envío a domicilio: $8.500 | Retiro en sucursal: $6.200");
-  };
 
   return (
     <div className="fixed inset-0 z-50 overflow-hidden">
@@ -151,32 +144,16 @@ export default function CartDrawer() {
           {/* Footer & Checkout */}
           {cart.length > 0 && (
             <div className="p-[4vw] sm:p-[2vw] lg:p-[1.5vw] border-t border-gray-100 bg-gray-50 space-y-[1.8vh] sm:space-y-[1.5vh]">
-              {/* Shipping estimator preview */}
-              <div className="bg-white p-[3vw] sm:p-[1.5vw] lg:p-[1vw] rounded-[1vw] sm:rounded-[0.3vw] lg:rounded-[0.2vw] border border-gray-200">
-                <div className="flex items-center text-[3.2vw] sm:text-[1.3vw] lg:text-[0.75vw] font-semibold text-gray-700 mb-[0.8vh]">
-                  <Truck className="w-[4vw] sm:w-[1.6vw] lg:w-[0.9vw] h-[4vw] sm:h-[1.6vw] lg:h-[0.9vw] mr-[1vw] sm:mr-[0.4vw] text-black" />
-                  Calcular costo de envío
+              {/* Leyenda informativa de envío */}
+              <div className="bg-white p-[3vw] sm:p-[1.5vw] lg:p-[1vw] rounded-[1vw] sm:rounded-[0.3vw] lg:rounded-[0.2vw] border border-gray-200 space-y-[0.5vh]">
+                <div className="flex items-center text-[3.2vw] sm:text-[1.3vw] lg:text-[0.78vw] font-semibold text-gray-800">
+                  <Truck className="w-[4vw] sm:w-[1.6vw] lg:w-[0.9vw] h-[4vw] sm:h-[1.6vw] lg:h-[0.9vw] mr-[1.2vw] sm:mr-[0.4vw] text-[#c25e1a] shrink-0" />
+                  <span>Consultar envío con el vendedor</span>
                 </div>
-                <div className="flex space-x-[1.5vw] sm:space-x-[0.5vw]">
-                  <input
-                    type="text"
-                    placeholder="Código Postal (ej. 1425)"
-                    value={postalCode}
-                    onChange={(e) => setPostalCode(e.target.value)}
-                    className="flex-1 text-[3.2vw] sm:text-[1.3vw] lg:text-[0.75vw] px-[2.5vw] sm:px-[1.2vw] lg:px-[0.8vw] py-[1vh] sm:py-[0.8vh] border border-gray-300 rounded-[1vw] sm:rounded-[0.3vw] lg:rounded-[0.2vw] outline-none"
-                  />
-                  <button
-                    onClick={handleEstimateShipping}
-                    className="bg-black text-white text-[3.2vw] sm:text-[1.3vw] lg:text-[0.75vw] px-[3.5vw] sm:px-[1.8vw] lg:px-[1vw] py-[1vh] sm:py-[0.8vh] rounded-[1vw] sm:rounded-[0.3vw] lg:rounded-[0.2vw] font-semibold hover:bg-gray-800"
-                  >
-                    Calcular
-                  </button>
-                </div>
-                {shippingEstimate && (
-                  <p className="text-[2.8vw] sm:text-[1.2vw] lg:text-[0.7vw] text-green-700 font-medium mt-[0.8vh] bg-green-50 p-[1vh] sm:p-[0.6vh] rounded-[0.5vw] sm:rounded-[0.2vw]">
-                    {shippingEstimate}
-                  </p>
-                )}
+                <p className="text-[2.8vw] sm:text-[1.15vw] lg:text-[0.7vw] text-gray-600 leading-snug">
+                  Referencia Gran Mendoza: <strong>$50.000</strong> muebles ·{" "}
+                  <strong>$60.000</strong> colchones y sillones. Fuera del Gran Mendoza: a consultar.
+                </p>
               </div>
 
               {/* Subtotal */}
